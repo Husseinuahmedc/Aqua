@@ -1,0 +1,2 @@
+# Install the original project environment first. Keep the DIP-only lock unchanged.
+ultralytics==8.3.150

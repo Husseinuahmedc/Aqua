@@ -33,7 +33,28 @@ class RescueConfig:
     water_near_distance_px: float = 30.0
     fusion_iou_threshold: float = 0.45
 
+    backend: str = "dip"
+    yolo_model_path: str = ""
+    yolo_confidence: float = 0.25
+    yolo_review_threshold: float = 0.60
+    yolo_image_size: int = 960
+    yolo_preprocessing: str = "original"
+    yolo_tiling: bool = False
+    yolo_tile_size: int = 640
+
     def __post_init__(self) -> None:
+        if self.backend not in ("dip", "yolo"):
+            raise ValueError("Select DIP or YOLO detection.")
+        for value in (self.yolo_confidence, self.yolo_review_threshold):
+            if not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 1:
+                raise ValueError("YOLO confidence thresholds must be in (0, 1].")
+        if self.yolo_review_threshold < self.yolo_confidence:
+            raise ValueError("Review threshold must be at least the detection threshold.")
+        if self.yolo_preprocessing not in ("original", "gaussian", "clahe", "gaussian_clahe"):
+            raise ValueError("Unknown YOLO preprocessing method.")
+        for value in (self.yolo_image_size, self.yolo_tile_size):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 32:
+                raise ValueError("YOLO image and tile sizes must be integers of at least 32.")
         supported = {"color", "intensity", "texture", "edge", "adaptive"}
         if (
             not isinstance(self.methods, tuple)
@@ -162,6 +183,17 @@ def analyze_rescue_image(
     if water_mask is not None:
         _validate_water_mask(water_mask, image_rgb.shape[:2])
     start = perf_counter()
+    if settings.backend == "yolo":
+        from core.rescue.yolo_detector import detect_people_rgb
+        candidates = detect_people_rgb(
+            image_rgb, image_id=image_id, frame_index=frame_index, config=settings,
+        )
+        return RescueAnalysis(
+            image_id=image_id, frame_index=frame_index,
+            image_width=int(image_rgb.shape[1]), image_height=int(image_rgb.shape[0]),
+            candidates=candidates, processing_time_ms=(perf_counter() - start) * 1000.0,
+            water_context_used=False, config=settings,
+        )
     representations: ImageRepresentations = prepare_rgb_image(image_rgb)
     proposals = generate_proposals(
         representations,

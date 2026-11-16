@@ -38,6 +38,8 @@ def draw_candidate_boxes_rgb(
             continue
         x, y, width, height = candidate.bbox
         color = _CATEGORY_COLORS_RGB[candidate.category]
+        if candidate.detection_confidence is not None:
+            color = (22, 170, 100) if candidate.confidence_band == "higher_confidence" else (225, 145, 25)
         cv2.rectangle(
             overlay,
             (x, y),
@@ -47,7 +49,8 @@ def draw_candidate_boxes_rgb(
         )
         cv2.putText(
             overlay,
-            f"C{index}",
+            (f"C{index} {candidate.detection_confidence:.0%}"
+             if candidate.detection_confidence is not None else f"C{index}"),
             (x, max(12, y - 4)),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.45,

@@ -34,7 +34,7 @@ class AquaRescueWindow(QMainWindow):
         header_layout.setContentsMargins(18, 11, 18, 11)
         header_title = QLabel("AquaRescue")
         header_title.setObjectName("applicationTitle")
-        header_context = QLabel("Search & Rescue Analysis · Traditional DIP")
+        header_context = QLabel("Search & Rescue Analysis · YOLO and DIP")
         header_context.setObjectName("headerSecondary")
         header_layout.addWidget(header_title)
         header_layout.addSpacing(18)

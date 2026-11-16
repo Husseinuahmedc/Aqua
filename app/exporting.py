@@ -36,6 +36,10 @@ IMAGE_CANDIDATE_CSV_COLUMNS = (
     "water_context_used",
     "water_context_configuration",
     "configuration",
+    "detection_confidence",
+    "confidence_band",
+    "score_type",
+    "detector_model",
 )
 
 VIDEO_CANDIDATE_CSV_COLUMNS = (
@@ -53,6 +57,10 @@ VIDEO_CANDIDATE_CSV_COLUMNS = (
     "water_context_used",
     "water_context_configuration",
     "configuration",
+    "detection_confidence",
+    "confidence_band",
+    "score_type",
+    "detector_model",
 )
 
 
@@ -164,9 +172,9 @@ def build_image_candidate_metadata(
         ),
         "configuration": asdict(analysis.config),
         "interpretation": (
-            "Experimental traditional-DIP proposals requiring human review. "
-            "Categories and rule scores are not probabilities; review status "
-            "does not confirm a person or rescue victim."
+            "YOLO model predictions or traditional-DIP proposals, as recorded in configuration. "
+            "Model confidence and DIP rule scores have different meanings. "
+            "All predictions require review and do not confirm survivors."
         ),
     }
 
@@ -254,7 +262,7 @@ def build_video_candidate_metadata(
             "missed-frame persistence."
         ),
         "interpretation": (
-            "Experimental traditional-DIP candidates requiring human review. "
+            "YOLO predictions or traditional-DIP candidates requiring human review. "
             "Tracks are not confirmed objects or verified rescue victims."
         ),
     }

@@ -116,6 +116,7 @@ def test_image_workspace_loads_segments_and_evaluates_manual_mask(
         assert evaluation.metrics.dice_coefficient == 1.0
 
         rescue = window.rescue_workspace
+        rescue.rescue_controls.backend_selector.setCurrentIndex(1)  # Explicit DIP comparison.
         rescue.open_image(image_path)
         assert wait_until(lambda: rescue.source_bgr is not None and rescue._worker is None)
         assert rescue.clear_button.isEnabled()
@@ -141,6 +142,7 @@ def test_image_workspace_loads_segments_and_evaluates_manual_mask(
         assert not rescue.analysis_current
         assert not rescue.export_json_button.isEnabled()
         rescue.rescue_controls.reset_defaults()
+        rescue.rescue_controls.backend_selector.setCurrentIndex(1)
         assert rescue.analysis_current
         assert rescue.export_json_button.isEnabled()
         rescue.clear_input()
@@ -208,6 +210,7 @@ def test_video_workspace_loads_navigates_processes_and_analyzes(tmp_path: Path) 
         assert video.export_panel.export_metrics_button.isEnabled()
 
         rescue = window.rescue_workspace
+        rescue.rescue_controls.backend_selector.setCurrentIndex(1)  # Explicit DIP comparison.
         rescue.open_video(video_path)
         assert rescue.input_mode == "video"
         assert rescue.video_info is not None

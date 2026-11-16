@@ -5,6 +5,7 @@ env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.yolo-config/
 
 # Generated outputs and local datasets
 results/
@@ -12,6 +13,16 @@ data/local/
 data/downloads/
 data/raw/
 data/datasets/
+test_samples/
+models/*.pt
+runs/
+
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 
 # Temporary files and common OS metadata
 *.tmp

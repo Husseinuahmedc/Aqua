@@ -117,7 +117,7 @@ class RescueWorkspace(QWidget):
         self.run_button.setObjectName("primaryAction")
         self.run_button.setEnabled(False)
         self.run_button.setToolTip(
-            "Run traditional DIP analysis to highlight Potential Person and Floating Object regions."
+            "Run the selected detector to locate potential people for review."
         )
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setEnabled(False)
@@ -127,7 +127,7 @@ class RescueWorkspace(QWidget):
         self.advanced_toggle_button.setCheckable(True)
         self.advanced_toggle_button.setChecked(False)
         self.advanced_toggle_button.setToolTip(
-            "Show or hide optional water context and DIP proposal parameters."
+            "Choose YOLO or Traditional DIP and adjust detection settings."
         )
 
         self.source_label = QLabel("No image or video selected")
@@ -165,7 +165,7 @@ class RescueWorkspace(QWidget):
         root.addLayout(status_row)
 
         # Collapsible Advanced Settings panel (collapsed by default).
-        self.advanced_panel = QGroupBox("Advanced DIP configuration")
+        self.advanced_panel = QGroupBox("Detection settings")
         advanced_layout = QHBoxLayout(self.advanced_panel)
         advanced_layout.setContentsMargins(10, 8, 10, 8)
         advanced_layout.setSpacing(16)
@@ -180,8 +180,8 @@ class RescueWorkspace(QWidget):
         context_box = QVBoxLayout()
         context_box.addWidget(self.water_context_checkbox)
         context_note = QLabel(
-            "Sensible defaults are active automatically. Expand this section only when "
-            "tuning proposal methods or area bounds on development imagery."
+            "YOLO uses local pretrained weights. Higher-confidence labels still need human "
+            "verification. Water context applies to the Traditional DIP comparison."
         )
         context_note.setObjectName("mutedText")
         context_note.setWordWrap(True)
@@ -190,7 +190,13 @@ class RescueWorkspace(QWidget):
         advanced_layout.addWidget(self.rescue_controls, 2)
         advanced_layout.addLayout(context_box, 1)
         self.advanced_panel.setVisible(False)
-        root.addWidget(self.advanced_panel)
+        self.advanced_scroll = QScrollArea()
+        self.advanced_scroll.setWidgetResizable(True)
+        self.advanced_scroll.setWidget(self.advanced_panel)
+        self.advanced_panel.setVisible(False)
+        self.advanced_scroll.setMaximumHeight(260)
+        self.advanced_scroll.setVisible(False)
+        root.addWidget(self.advanced_scroll)
 
         # Main workspace splitter: Area C (Results) at left, Area D (Candidate Review) at right.
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -258,7 +264,7 @@ class RescueWorkspace(QWidget):
 
         self.candidate_table = QTableWidget(0, 5)
         self.candidate_table.setHorizontalHeaderLabels(
-            ("Candidate", "Category", "Context", "Area (px)", "Status")
+            ("Candidate", "Category", "Confidence / context", "Area (px)", "Status")
         )
         self.candidate_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -306,9 +312,9 @@ class RescueWorkspace(QWidget):
         review_layout.addWidget(review_group, 1)
 
         caution = QLabel(
-            "Requires Human Review: Traditional DIP highlights Potential Person and "
-            "Floating Object regions using geometry and contrast only. Results are "
-            "suggestions for human verification, never confirmed survivors."
+            "YOLO reports person predictions with model confidence. Traditional DIP reports "
+            "geometry-based candidates. All detections need human verification. "
+            "No detections does not establish that nobody is present."
         )
         caution.setWordWrap(True)
         caution.setObjectName("mutedText")
@@ -350,6 +356,7 @@ class RescueWorkspace(QWidget):
 
     def _toggle_advanced_settings(self, checked: bool) -> None:
         self.advanced_panel.setVisible(checked)
+        self.advanced_scroll.setVisible(checked)
         self.advanced_toggle_button.setText(
             "Advanced settings ▾" if checked else "Advanced settings ▸"
         )
@@ -643,13 +650,13 @@ class RescueWorkspace(QWidget):
         task = RescueTask(
             image_bgr=self.source_bgr.copy(),
             image_id=str(self.source_path),
-            use_water_context=self.water_context_checkbox.isChecked(),
+            use_water_context=self.water_context_checkbox.isChecked() and config.backend == "dip",
             config=config,
         )
         self._start_task(
             task,
             self._on_candidates_ready,
-            "Analyzing image for Potential Person and Floating Object candidates…",
+            "Analyzing image with the selected detector. The first YOLO run may take longer…",
         )
 
     def _on_candidates_ready(self, output: RescueOutput) -> None:
@@ -685,7 +692,7 @@ class RescueWorkspace(QWidget):
             return
         self._active_task_revision = self._input_revision
         self.rescue_config = config
-        self.rescue_use_water_context = self.water_context_checkbox.isChecked()
+        self.rescue_use_water_context = self.water_context_checkbox.isChecked() and config.backend == "dip"
         self.rescue_water_config = (
             SegmentationConfig() if self.rescue_use_water_context else None
         )
@@ -850,6 +857,17 @@ class RescueWorkspace(QWidget):
         unknown_count = sum(
             1 for item in self._candidates if item.category == "unknown"
         )
+        yolo_candidates = [item for item in self._candidates if item.detection_confidence is not None]
+        higher = sum(item.confidence_band == "higher_confidence" for item in yolo_candidates)
+        if self.input_mode == "image" and self.analysis and self.analysis.config.backend == "yolo":
+            self._set_result_state(
+                ("Settings changed. Click Analyze to refresh. " if not is_current else "") +
+                f"YOLO estimated people: {len(yolo_candidates)}. Higher confidence: {higher}. "
+                f"Needs closer review: {len(yolo_candidates) - higher}. "
+                "All predictions need verification. A zero count can include missed people.",
+                stale=not is_current,
+            )
+            return
         breakdown = (
             f"Potential Person: {person_count} · "
             f"Floating Object: {floating_count} · "
@@ -942,7 +960,14 @@ class RescueWorkspace(QWidget):
                 )
                 context_text = f"F{candidate.frame_index + 1} · {track_id} ({persistence}f)"
             else:
-                context_text = f"Score {candidate.rule_score:.2f}"
+                context_text = (f"Confidence {candidate.detection_confidence:.1%}"
+                                if candidate.detection_confidence is not None
+                                else f"Rule score {candidate.rule_score:.2f}")
+            if candidate.detection_confidence is not None:
+                band = "Higher" if candidate.confidence_band == "higher_confidence" else "Review"
+                context_text += f" · {band}"
+                if self.input_mode == "video":
+                    context_text += f" · {candidate.detection_confidence:.1%}"
             values = (
                 f"C{row + 1} ({candidate.candidate_id.split('#')[-1]})",
                 format_category_label(candidate.category),
@@ -1030,7 +1055,7 @@ class RescueWorkspace(QWidget):
             )
         else:
             self.selected_candidate_label.setText(
-                f"{category_label} · {candidate.candidate_id} · "
+                f"{category_label} · {candidate.candidate_id.split('#')[-1]} · "
                 f"Box ({x}, {y}, {width}×{height} px)"
             )
         self.review_status.blockSignals(True)
@@ -1040,6 +1065,14 @@ class RescueWorkspace(QWidget):
         self.review_status.setEnabled(not self._is_busy())
         self.reasoning_label.setText(describe_candidate_reasoning(candidate))
 
+        if candidate.detection_confidence is not None:
+            self.feature_details.setText(
+                f"Model confidence: {candidate.detection_confidence:.1%}\n"
+                f"Review band: {candidate.confidence_band.replace('_', ' ')}\n"
+                f"Box (x, y, width, height): {candidate.bbox}\n"
+                f"Model: {Path(candidate.detector_model).name}"
+            )
+            return
         features = candidate.features
         water_available = bool(features.get("water_context_available", 0.0) >= 0.5)
         water_line = (
