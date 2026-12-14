@@ -48,3 +48,6 @@ DESIGN.md
 .codex/
 graphify-out/
 results/
+
+raw_datasets/
+dataset_v2/
