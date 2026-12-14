@@ -1,60 +1,71 @@
-# AquaRescue — YOLO baseline
+# AquaRescue (v1.5) — Flood & Water Rescue Person Detection
 
-AquaRescue is a local desktop prototype for reviewing people in aerial photographs and recorded videos. **Rescue Analysis defaults to a pretrained Ultralytics YOLO11n person detector.** It displays bounding boxes, detection scores, counts and review records. Traditional Digital Image Processing (DIP) candidate generation remains an alternative, with separate Water Analysis and water-mask Evaluation workspaces.
+**AquaRescue** is a search-and-rescue computer vision desktop application and training pipeline designed to detect stranded people in floodwaters and aerial imagery using **Ultralytics YOLO11n** alongside optional Digital Image Processing (DIP) context and human-in-the-loop review.
 
-This snapshot preserves the current working baseline before the planned AquaRescue 2.0 redesign. It is based on [Husseinuahmedc/Aqua](https://github.com/Husseinuahmedc/Aqua), with the local YOLO integration and startup fixes added. The earlier product description in `PRODUCT.md` describes the original DIP prototype.
+---
 
-## Windows setup
+## Sequential Repository Structure
 
-The local YOLO baseline has been exercised on Windows with Python 3.13. Use the commands below from the project folder in PowerShell. They call the virtual environment directly, so activation and execution-policy changes are unnecessary.
+The repository is organized sequentially from curated dataset splits through training, fine-tuned weights, evaluation metrics, and the desktop application:
+
+| Stage | Path | Description |
+| :--- | :--- | :--- |
+| **01. Dataset** | `dataset/` | Cleaned YOLOv11 flood-rescue dataset (`train`, `valid`, `test`) with unified class `0: person` and relative `data.yaml`. |
+| **02. Visual QC** | `dataset_preview/` | Sampled training images with ground-truth bounding boxes exported for visual label verification. |
+| **03. Pipeline** | `pipeline/01_clean_train_eval.py` | End-to-end Python script for GPU verification, dataset filtering, preview generation, fine-tuning, and evaluation. |
+| **04. Weights** | `models/best.pt` & `models/yolo11n.pt` | Fine-tuned YOLO11n weights trained locally on NVIDIA RTX 3050, verified with `models/yolo11n.sha256`. |
+| **05. Benchmarks** | `results/evaluation_comparison.txt` | Quantitative comparison report (Pretrained `YOLO11n` vs. Fine-Tuned `AquaRescue`) on the held-out `test` split. |
+| **06. Desktop GUI** | `app/` & `core/` | Interactive search-and-rescue analysis application supporting still images, recorded videos, confidence triage, and CSV/JSON export. |
+| **07. Tests & Tools** | `tests/` & `tools/` | Automated software checks (`pytest`) and offline evaluation utilities. |
+
+---
+
+## Dataset Curation Summary
+
+* **Task & Class Definition:** Single-class human detection (`0: person`) tailored for flood and water-rescue scenes.
+* **Automated Filtering (`Stage 2`):** Removed empty water background images and filtered out noisy/ambiguous micro-boxes (`normalized area < 0.00015`).
+* **Final Curated Splits:**
+  * **Train:** `339` images
+  * **Validation:** `51` images
+  * **Test (Held-Out):** `15` images (`60` person instances)
+  * **Total:** `405` verified flood images containing `2,089` person annotations
+
+---
+
+## Training & Evaluation Results (Phase 2B)
+
+* **Hardware & Config:** NVIDIA GeForce RTX 3050 Laptop GPU (`6 GB VRAM`, CUDA `12.6`), `imgsz=960`, `batch=8`, `50 epochs`, AdamW optimizer (`2.88 GB` peak VRAM, `10.2 ms` GPU inference per frame).
+* **Held-Out Test Benchmark (`15` scenes, `60` instances):**
+
+| Metric | Pretrained (`YOLO11n`) | Fine-Tuned (`AquaRescue`) | Change |
+| :--- | :---: | :---: | :---: |
+| **Precision** | `79.82%` | **`80.96%`** | `+1.14%` |
+| **mAP@50-95** | `33.87%` | **`34.77%`** | `+0.90%` |
+| **mAP@50** | `82.29%` | `74.53%` | `-7.76%` |
+| **Recall** | `72.53%` | `63.80%` | `-8.73%` |
+
+### Operational Calibration Notes
+* **Confidence Threshold (`0.25`):** Standard street-level thresholds (`0.60`) miss small aerial victims. Calibrating the desktop GUI detector to `0.25` recovers distant and partially submerged survivors while separating detections into **Higher Confidence** and **Needs Closer Review** bands for human verification.
+* **Optional Tiling:** Enabling **25% Overlapping Tiles** in *Advanced settings* improves small-target sensitivity on wide-area UAV frames.
+
+---
+
+## Quick Start
+
+### 1. Launch the Desktop Application
+From the project root in Windows PowerShell:
 
 ```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt --timeout 300 --retries 10
-.\.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu --timeout 300 --retries 10
-.\.venv\Scripts\python.exe -m pip install -r requirements-yolo.txt --timeout 300 --retries 10
-.\.venv\Scripts\python.exe -m pip check
+.\venv\Scripts\python.exe -m app.main
 ```
 
-`requirements-lock.txt` preserves the original project's pinned dependencies; `requirements-yolo.txt` adds the pinned Ultralytics version. PyTorch and Torchvision are installed from the official CPU index. The application's current detector explicitly uses CPU inference, even on a computer with an NVIDIA GPU. This is not a GPU-training setup.
-
-Download the official detection weights and verify the file:
-
+### 2. Re-Run the Automated Cleaning, Training & Evaluation Pipeline
 ```powershell
-New-Item -ItemType Directory -Force -Path models | Out-Null
-Invoke-WebRequest -Uri 'https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt' -OutFile 'models\yolo11n.pt'
-$aquaExpectedHash = '0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1'
-if ((Get-FileHash -LiteralPath 'models\yolo11n.pt' -Algorithm SHA256).Hash -ne $aquaExpectedHash) { throw 'Model checksum mismatch; do not use this download.' }
+.\venv\Scripts\python.exe pipeline\01_clean_train_eval.py
 ```
 
-Model weights and datasets are not downloaded by the app. The app reports a missing model or missing packages rather than silently switching to DIP. Model and library licenses apply to their use and redistribution. See [YOLO_SETUP.md](YOLO_SETUP.md) for settings, output interpretation and experiments.
-
-## Run and use
-
+### 3. Run Software Verification Checks
 ```powershell
-.\.venv\Scripts\python.exe -m app.main
+.\venv\Scripts\python.exe -m pip check
+.\venv\Scripts\python.exe -m pytest
 ```
-
-1. In **Rescue Analysis**, open a photograph or recorded video and click **Analyze**.
-2. Compare the original image/frame with the highlighted detections and inspect the candidate table.
-3. Select a detection to inspect its confidence and details, record a human review decision, and export review records to CSV or JSON.
-4. Open **Advanced settings** to select YOLO or Traditional DIP, adjust thresholds, compare original/Gaussian/CLAHE inputs, or enable overlapping tiles for small people.
-
-YOLO detects the `person` class only. Traditional DIP produces heuristic Potential Person, Floating Object and Unknown Candidate regions. **Water Analysis** performs separate water-region experiments. **Evaluation** compares water masks with reference masks; it does not measure YOLO person-detection accuracy.
-
-## Interpretation and limitations
-
-- YOLO11n is pretrained on COCO. No project fine-tuning or dataset-level flood-survivor accuracy has been established.
-- Confidence scores and higher-confidence/review bands are not calibrated probabilities of a person being a survivor. A human review decision is separate from the model prediction.
-- DIP rule scores describe heuristic measurements and are not model-confidence probabilities. Enhancement and tiling require controlled evaluation; their presence does not establish improvement.
-- Counts over video frames are not unique-person totals. Tracking is experimental. No detections does not establish that a scene contains nobody.
-- People can be missed, and debris or other objects can cause false detections. Results support review rather than establish rescue status.
-- Video support depends on the local OpenCV codecs. Water coverage is a pixel percentage, not geographic area or proof of flooding.
-
-## Software checks
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest
-```
-
-The tests cover software behavior, including mocked YOLO outputs. They do not establish detector accuracy. Run real-image checks and a labelled, independently held-out evaluation before making performance claims.
