@@ -1,0 +1,57 @@
+{
+  "split_counts_images_boxes_empty": {
+    "train": [
+      2787,
+      22272,
+      1255
+    ],
+    "val": [
+      339,
+      4391,
+      125
+    ],
+    "test": [
+      514,
+      6511,
+      153
+    ]
+  },
+  "start_sha256": "52199766b1d183d2aeb45c5a443764484b98360eb3d358f5b16499fab7e6cee8",
+  "python": "3.12.0",
+  "config": {
+    "epochs": 15,
+    "imgsz": 960,
+    "batch": 4,
+    "device": 0,
+    "cache": false,
+    "workers": 0,
+    "amp": true,
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr0": 0.0002,
+    "freeze": 10,
+    "patience": 5,
+    "name": "fit",
+    "plots": true,
+    "save": true
+  },
+  "torch": "2.8.0+cu128",
+  "ultralytics": "8.3.150",
+  "hardware": "NVIDIA GeForce RTX 5070",
+  "vram_gib": 11.9,
+  "candidate_sha256": "cb636ac5a069baa94e34a1e45069a78f90f0e89eb9070c4b76ac742d25725276",
+  "v2_afo_validation": {
+    "metrics/precision(B)": 0.9010476187562803,
+    "metrics/recall(B)": 0.861079480756092,
+    "metrics/mAP50(B)": 0.9169075059215989,
+    "metrics/mAP50-95(B)": 0.4759574297195267,
+    "fitness": 0.5200524373397339
+  },
+  "amir_afo_validation": {
+    "metrics/precision(B)": 0.8947880927909285,
+    "metrics/recall(B)": 0.861079480756092,
+    "metrics/mAP50(B)": 0.9192063339758658,
+    "metrics/mAP50-95(B)": 0.4779604896453785,
+    "fitness": 0.5220850740784273
+  }
+}

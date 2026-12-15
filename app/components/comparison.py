@@ -18,7 +18,11 @@ MODELS = {
     "V1": "best_v1_initial",
     "V2": "yolo11n",
     "Cloud": "best_v3_cloud",
+    "Amir": "best_amir",
 }
+
+
+RUN_ORDER = ("V2", *(key for key in MODELS if key != "V2"))
 
 
 def predict(rgb, name):
@@ -37,7 +41,7 @@ def overlap(a, b):
     return area / max(1, w*h+s*t-area)
 
 
-def match(results, order=("V2", "Original", "V1", "Cloud")):
+def match(results, order=RUN_ORDER):
     """Use V2 as the first anchor, then retain unmatched detections as new rows."""
     rows = []
     for name in order:
@@ -63,7 +67,7 @@ class ComparisonWorker(QThread):
         self.frame = rgb
 
     def run(self):
-        for name in ("V2", "Original", "V1", "Cloud"):
+        for name in RUN_ORDER:
             if self.isInterruptionRequested():
                 return
             try:
@@ -93,7 +97,7 @@ class ComparisonDialog(QDialog):
         strip = QHBoxLayout()
         self.buttons = {}
         group = QButtonGroup(self)
-        for name, label in zip(MODELS, ("Original YOLO11n", "V1 · Flood", "V2 · Active", "V3 · Cloud")):
+        for name, label in zip(MODELS, ("Original YOLO11n", "V1 · Flood", "V2 · Active", "V3 · Cloud", "Amir - AFO"), strict=True):
             btn = QPushButton(label)
             btn.setMinimumHeight(40)
             btn.setCheckable(True)
@@ -116,8 +120,8 @@ class ComparisonDialog(QDialog):
         self.status.setWordWrap(True)
         self.status.setStyleSheet("font:600 16px 'Segoe UI';color:#54dfc4")
         detail.addWidget(self.status)
-        self.table = QTableWidget(0, 5)
-        self.table.setFixedWidth(436)
+        self.table = QTableWidget(0, 1 + len(MODELS))
+        self.table.setFixedWidth(492)
         self.table.setHorizontalHeaderLabels(["Region", *MODELS])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
@@ -128,7 +132,7 @@ class ComparisonDialog(QDialog):
         self.table.currentCellChanged.connect(self.focus_row)
         detail.addWidget(self.table)
         note = QLabel("Rows match boxes by overlap (IoU ≥ 0.50). A dash means no matching box passed the cutoff. Scores are model confidence, not measured accuracy.")
-        note.setFixedWidth(436)
+        note.setFixedWidth(492)
         note.setWordWrap(True)
         note.setStyleSheet("color:#afc1cf;font-size:13px")
         detail.addWidget(note)
@@ -172,7 +176,7 @@ class ComparisonDialog(QDialog):
                 self.table.setItem(i, col, cell)
         self.table.blockSignals(False)
         count = len(self.results)+len(self.errors)
-        self.progress.setText(f"{count} / 4 evaluated   •   Select a model to switch overlays")
+        self.progress.setText(f"{count} / {len(MODELS)} evaluated   •   Select a model to switch overlays")
         self.show_model(self.active)
 
     def show_model(self, name):

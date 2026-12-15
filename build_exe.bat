@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 echo ============================================================================
-echo   Building AquaRescue 2.0 Standalone Windows Executable
+echo   Building AquaRescue 2.4 Standalone Windows Executable
 echo ============================================================================
 
 cd /d "%~dp0"

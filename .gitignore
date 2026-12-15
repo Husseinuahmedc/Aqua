@@ -11,4 +11,6 @@ runs/
 results/
 *.pt
 !models/yolo11n.pt
+!models/best_amir.pt
+portable*/
 .env

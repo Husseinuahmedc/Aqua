@@ -77,7 +77,7 @@ class AquaRescueWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("AquaRescue 2.3")
+        self.setWindowTitle("AquaRescue 2.4")
         self.setWindowIcon(create_sar_app_icon())
         self.setMinimumSize(1100, 660)
         self.resize(1280, 760)
@@ -314,7 +314,7 @@ class AquaRescueWindow(QMainWindow):
         panel.setObjectName("filmstrip")
         row = QHBoxLayout(panel)
         row.setContentsMargins(14, 8, 14, 8)
-        row.setSpacing(7)
+        row.setSpacing(4)
         self.effects = QButtonGroup(panel)
         self.presets = {}
         for key, (label, hint) in FILTERS.items():
@@ -324,7 +324,10 @@ class AquaRescueWindow(QMainWindow):
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             btn.setIconSize(QSize(82, 40))
             btn.setCheckable(True)
-            btn.setFixedSize(96, 75)
+            btn.setFixedHeight(75)
+            btn.setMinimumWidth(74)
+            btn.setMaximumWidth(96)
+            btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             self.effects.addButton(btn)
             self.presets[key] = btn
@@ -530,7 +533,7 @@ class AquaRescueWindow(QMainWindow):
 
         stale = self._result_filter is not None and self._result_filter != self._settings()
         self.filters.setEnabled(not busy)
-        self.why.setText({"none":"Preview a correction","shadow":"Lift dark areas","contrast":"Reveal local detail","reflection":"Dim bright water","noise":"Smooth grain"}[self.canvas.filter_key])
+        self.why.setText({"none":"Preview a correction","shadow":"Lift dark areas","contrast":"Reveal local detail","reflection":"Dim bright water","noise":"Smooth grain","sharpness":"Sharpen soft edges"}[self.canvas.filter_key])
         self.impact_button.setEnabled(has_media and not busy and bool(self._settings()[1]))
         self.strength.setVisible(self.canvas.filter_key != "none")
         key = self.canvas.filter_key

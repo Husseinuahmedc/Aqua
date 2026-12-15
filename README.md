@@ -1,10 +1,10 @@
-# AquaRescue 2.3
+# AquaRescue 2.4
 
 A Windows desktop application for reviewing people in aerial flood imagery and video. Detection runs locally with a fine-tuned YOLO11n model. Operators review every candidate before relying on the results. Empty frames can still contain people.
 
 ## Windows
 
-Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **AquaRescue 2.3 for Windows** and download **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
+Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **AquaRescue 2.4 for Windows** and download **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
 
 1. Select **Open image or video**, or drop a file into the window.
 2. Select **Analyze**. One full-frame configuration handles both images and video at 960 px and a 0.25 confidence cutoff.
@@ -14,7 +14,7 @@ Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **Aq
 
 ## Live comparison
 
-Choose **Compare models** after opening a photo or pausing a video. The comparison takes a copy of the current frame and runs all four checkpoints. Switch the overlay with the buttons above the image. Select a row to highlight a region. The main Analyze button always uses V2.
+Choose **Compare models** after opening a photo or pausing a video. The comparison takes a copy of the current frame and runs all five checkpoints. Switch the overlay with the buttons above the image. Select a row to highlight a region. The main Analyze button always uses V2.
 
 | Button | Model file | Purpose |
 | --- | --- | --- |
@@ -22,8 +22,9 @@ Choose **Compare models** after opening a photo or pausing a video. The comparis
 | V1 | best_v1_initial.pt | Local flood training |
 | V2 | yolo11n.pt | Active local mixed model, identical to best_v2.pt |
 | V3 Cloud | best_v3_cloud.pt | Cloud experiment |
+| Amir - AFO | best_amir.pt | V2 fine-tuned on aerial floating objects |
 
-All four use the same selected filter and strength, 960 px input, class 0 and the same 25% cutoff. Rows start from V2 boxes. Remaining boxes join by greedy one-to-one IoU matching at 0.50 or form new rows. Overlap is an approximation, especially in crowds. A dash means no match, not zero confidence. Confidence alone cannot establish accuracy. Use the held-out evaluation for conclusions.
+All five use the same selected filter and strength, 960 px input, class 0 and the same 25% cutoff. Rows start from V2 boxes. Remaining boxes join by greedy one-to-one IoU matching at 0.50 or form new rows. Overlap is an approximation, especially in crowds. A dash means no match, not zero confidence. Confidence alone cannot establish accuracy. Use the held-out evaluation for conclusions.
 
 ## Flood scene filters
 
@@ -34,6 +35,7 @@ Select a filter and adjust strength. Analyze uses those pixels for image and vid
 | Dark streets and buildings | Shadows | A luminance curve lifts darker tones preferentially. |
 | Dazzling water | Reflections | Compress bright tones. A saturated reflection cannot reveal lost details. |
 | Flat or hazy footage | Low contrast | CLAHE limits local histogram equalization to reduce noise amplification. |
+| Slightly blurred edges | Sharpness | A thresholded unsharp mask boosts edge contrast. Compare against Natural because ripples can also become more prominent. |
 | Grainy low-light footage | Noise | A bilateral filter smooths similar intensities. Check tiny people against the original. |
 
 The Windows release pipeline unpacks the ZIP, creates the desktop window, checks native torchvision NMS and runs model inference before publishing.
@@ -77,4 +79,21 @@ The build produces `dist/AquaRescue/AquaRescue.exe`. The application checks `mod
 
 ## Training
 
-Hussein Ahmed completed two local runs and one cloud run. Amir is preparing the next checkpoint. Evaluate it on the same held-out split before changing the deployed model.
+Hussein Ahmed completed two local runs and one cloud run. Amir continued training from the verified V2 checkpoint on [AFO](https://huggingface.co/datasets/jgasienica/afo-dataset) for 15 epochs at 960 px with batch size 4. The run used AdamW, an initial learning rate of 0.0002 and 10 frozen layers.
+
+| AFO split | Images | Person boxes | Images without people |
+| --- | ---: | ---: | ---: |
+| Training | 2,787 | 22,272 | 1,255 |
+| Validation | 339 | 4,391 | 125 |
+| Test | 514 | 6,511 | 153 |
+
+### AFO validation
+
+| Checkpoint | Precision | Recall | mAP@50 | mAP@50-95 |
+| --- | ---: | ---: | ---: | ---: |
+| V2 | 90.10% | 86.11% | 91.69% | 47.60% |
+| Amir | 89.48% | 86.11% | 91.92% | 47.80% |
+
+On these 339 validation images, Amir gained 0.23 percentage points in mAP@50. Recall stayed level and precision decreased. The run did not report a score on the 514 AFO test images or the mixed 225-image test. V2 remains the default until the mixed evaluation can be repeated. Select **Compare models** and **Amir - AFO** to inspect the new predictions.
+
+See the [paired evaluation and checkpoint hashes](benchmarks/amir_afo.json) and [per-epoch log](benchmarks/amir_epochs.csv). The app checks the new checkpoint against `models/best_amir.sha256` before comparison.
