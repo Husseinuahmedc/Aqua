@@ -1,163 +1,370 @@
-"""Shared restrained theme tokens for the scientific desktop workspace."""
+"""AquaRescue precision dark tactical workstation theme and vector icons."""
 
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication
 
 
 COLORS = {
-    "canvas": "#F2F5F2",
-    "surface": "#FFFFFF",
-    "side_surface": "#E7EEEA",
-    "ink": "#142B2A",
-    "muted": "#415852",
-    "border": "#C9D6D0",
-    "accent": "#137A70",
-    "accent_hover": "#0F5D56",
-    "accent_soft": "#DCEBE6",
-    "caution": "#87521B",
-    "caution_surface": "#F6EFE3",
-    "error": "#963B35",
-    "success": "#226B49",
-    "disabled_surface": "#E8ECE9",
-    "pressed_surface": "#C8DED6",
-    "header": "#142B2A",
-    "header_text": "#F5F8F5",
-    "header_secondary": "#D2E0DB",
+    # AquaRescue Primary Tokens
+    "bg_obsidian": "#0C1923",
+    "bg_surface": "#122431",
+    "bg_control": "#1C3342",
+    "bg_control_hover": "#1B2C37",
+    "border_hairline": "#284252",
+    "border_active": "#2B4150",
+    "teal": "#35D3BC",
+    "teal_hover": "#14B8A6",
+    "teal_pressed": "#0D9488",
+    "teal_soft": "rgba(14, 165, 164, 0.16)",
+    "emerald": "#10B981",
+    "emerald_soft": "rgba(16, 185, 129, 0.15)",
+    "amber": "#F59E0B",
+    "amber_soft": "rgba(245, 158, 11, 0.15)",
+    "danger": "#EF4444",
+    "danger_soft": "rgba(239, 68, 68, 0.14)",
+    "text_primary": "#F1F5F9",
+    "text_secondary": "#94A3B8",
+    "text_muted": "#98ABBC",
+    "cyan_telemetry": "#38BDF8",
+    # Backward-compatible aliases for preserved components
+    "canvas": "#0C1923",
+    "surface": "#122431",
+    "side_surface": "#1C3342",
+    "ink": "#F1F5F9",
+    "muted": "#98ABBC",
+    "border": "#284252",
+    "accent": "#35D3BC",
+    "accent_hover": "#14B8A6",
+    "accent_soft": "#162A30",
+    "caution": "#F59E0B",
+    "caution_surface": "#251E13",
+    "error": "#EF4444",
+    "success": "#10B981",
+    "disabled_surface": "#0E161C",
+    "pressed_surface": "#1A333A",
+    "header": "#122431",
+    "header_text": "#F1F5F9",
+    "header_secondary": "#94A3B8",
 }
+
+UI_FONT_FAMILY = '"Segoe UI", "Plus Jakarta Sans", sans-serif'
+MONO_FONT_FAMILY = '"Segoe UI"'
+
+
+def create_sar_app_icon(size: int = 64) -> QIcon:
+    """Render a crisp vector radar-wave reticle icon as a QIcon."""
+    icon = QIcon()
+    for px in (16, 24, 32, 48, 64, size):
+        pixmap = QPixmap(px, px)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        # Rounded obsidian badge background
+        margin = px * 0.06
+        rect = QRectF(margin, margin, px - 2 * margin, px - 2 * margin)
+        painter.setBrush(QColor("#0C1923"))
+        painter.setPen(QPen(QColor("#284252"), max(1.0, px * 0.04)))
+        painter.drawRoundedRect(rect, px * 0.22, px * 0.22)
+
+        # Radar arcs
+        cx, cy = px * 0.5, px * 0.56
+        for frac, alpha in ((0.22, 230), (0.36, 150)):
+            r = px * frac
+            pen = QPen(QColor(14, 165, 164, alpha), max(1.2, px * 0.065), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), 25 * 16, 130 * 16)
+
+        # Water horizon wave
+        wave = QPainterPath()
+        y_base = px * 0.70
+        wave.moveTo(px * 0.20, y_base)
+        wave.cubicTo(
+            QPointF(px * 0.35, y_base - px * 0.08),
+            QPointF(px * 0.45, y_base + px * 0.08),
+            QPointF(px * 0.58, y_base),
+        )
+        wave.cubicTo(
+            QPointF(px * 0.68, y_base - px * 0.06),
+            QPointF(px * 0.75, y_base + px * 0.04),
+            QPointF(px * 0.80, y_base - px * 0.02),
+        )
+        painter.setPen(QPen(QColor("#14B8A6"), max(1.2, px * 0.065), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawPath(wave)
+
+        # Center target dot
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#10B981"))
+        dot_r = max(1.2, px * 0.06)
+        painter.drawEllipse(QPointF(cx, cy), dot_r, dot_r)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
 
 
 def apply_application_theme(application: QApplication) -> None:
-    """Apply consistent colors and native Fusion controls to the application."""
+    """Apply the AquaRescue precision dark tactical theme to Qt."""
     application.setStyle("Fusion")
     application.setStyleSheet(
         f"""
-        QWidget {{
-            background: {COLORS['canvas']};
-            color: {COLORS['ink']};
-            font-size: 13px;
+        QMainWindow, QWidget {{
+            background-color: {COLORS['bg_obsidian']};
+            color: {COLORS['text_primary']};
+            font-family: {UI_FONT_FAMILY};
+            font-size: 14px;
         }}
-        QWidget#applicationHeader {{
-            background: {COLORS['header']};
-            color: {COLORS['header_text']};
-        }}
-        QLabel#applicationTitle {{
+        QLabel {{
             background: transparent;
-            color: {COLORS['header_text']};
-            font-size: 20px;
-            font-weight: 650;
+            color: {COLORS['text_primary']};
         }}
-        QLabel#headerSecondary {{
-            background: transparent;
-            color: {COLORS['header_secondary']};
+        QLabel#mutedText {{
+            color: {COLORS['text_muted']};
         }}
-        QLabel {{ background: transparent; }}
-        QLabel#mutedText {{ color: {COLORS['muted']}; }}
-        QLabel#metricValue {{ font-weight: 650; }}
-        QLabel#registrationStrip {{
-            background: {COLORS['accent_soft']};
-            border: 1px solid {COLORS['border']};
-            padding: 8px 12px;
+        QLabel#monoTelemetry {{
+            font-family: {MONO_FONT_FAMILY};
+            color: {COLORS['text_secondary']};
         }}
-        QLabel#resultState {{
-            background: {COLORS['side_surface']};
-            border: 1px solid {COLORS['border']};
-            padding: 6px 10px;
+        QWidget#topCommandBar {{
+            background-color: {COLORS['bg_surface']};
+            border-bottom: 1px solid {COLORS['border_hairline']};
         }}
-        QLabel#resultState[stale="true"] {{
-            background: {COLORS['caution_surface']};
-            color: {COLORS['caution']};
-            font-weight: 650;
+        QLabel#brandTitle {{
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            color: {COLORS['text_primary']};
         }}
-        QTabWidget::pane {{
-            border: 1px solid {COLORS['border']};
-            background: {COLORS['canvas']};
-        }}
-        QTabBar::tab {{
-            background: {COLORS['side_surface']};
-            color: {COLORS['muted']};
-            padding: 8px 12px;
-            margin-right: 3px;
-            border: 1px solid {COLORS['border']};
-            border-bottom: none;
-        }}
-        QTabBar::tab:selected {{
-            background: {COLORS['accent_soft']};
-            color: {COLORS['ink']};
-            font-weight: 650;
-            border-bottom: 2px solid {COLORS['accent']};
-        }}
-        QTabBar::tab:focus {{ outline: 2px solid {COLORS['accent']}; }}
-        QGroupBox {{
-            background: {COLORS['surface']};
-            border: 1px solid {COLORS['border']};
-            border-radius: 6px;
-            margin-top: 12px;
-            padding: 7px;
+        QLabel#brandBadge {{
+            font-family: {MONO_FONT_FAMILY};
+            font-size: 10px;
             font-weight: 600;
+            letter-spacing: 0.9px;
+            color: {COLORS['text_secondary']};
+            background-color: {COLORS['bg_control']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 8px;
+            padding: 3px 7px;
         }}
-        QGroupBox::title {{
-            subcontrol-origin: margin;
-            left: 8px;
-            padding: 0 5px;
+        QFrame#profileSwitcher {{
+            background-color: {COLORS['bg_obsidian']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 5px;
+        }}
+        QPushButton#profileSegment {{
+            background-color: transparent;
+            color: {COLORS['text_muted']};
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 13px;
+            font-weight: 600;
+            min-height: 20px;
+        }}
+        QPushButton#profileSegment:hover {{
+            color: {COLORS['text_primary']};
+            background-color: {COLORS['bg_control']};
+        }}
+        QPushButton#profileSegment:checked {{
+            background-color: {COLORS['bg_control']};
+            color: {COLORS['teal_hover']};
+            border: 1px solid {COLORS['teal']};
+        }}
+        QFrame#telemetryPill {{
+            background-color: {COLORS['bg_control']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 5px;
         }}
         QPushButton {{
-            background: {COLORS['surface']};
-            color: {COLORS['ink']};
-            border: 1px solid {COLORS['border']};
-            border-radius: 4px;
-            padding: 8px 12px;
+            background-color: {COLORS['bg_control']};
+            color: {COLORS['text_primary']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 8px;
+            padding: 5px 11px;
+            font-weight: 600;
             min-height: 20px;
         }}
-        QPushButton:hover {{ background: {COLORS['accent_soft']}; }}
-        QPushButton:pressed {{ background: {COLORS['pressed_surface']}; }}
-        QPushButton:focus {{ border: 2px solid {COLORS['accent']}; }}
+        QPushButton:hover {{
+            background-color: {COLORS['bg_control_hover']};
+            border-color: {COLORS['border_active']};
+        }}
+        QPushButton:pressed {{
+            background-color: {COLORS['bg_surface']};
+        }}
+        QPushButton:checked {{
+            background-color: rgba(14, 165, 164, 0.16);
+            color: {COLORS['teal_hover']};
+            border-color: {COLORS['teal']};
+        }}
         QPushButton:disabled {{
-            color: {COLORS['muted']};
-            background: {COLORS['disabled_surface']};
+            background-color: {COLORS['disabled_surface']};
+            color: {COLORS['text_muted']};
+            border-color: {COLORS['border_hairline']};
         }}
         QPushButton#primaryAction {{
-            background: {COLORS['accent']};
-            color: {COLORS['surface']};
-            border-color: {COLORS['accent']};
-            font-weight: 650;
+            background-color: {COLORS['teal']};
+            color: #061316;
+            border: 1px solid {COLORS['teal']};
+            font-weight: 700;
+            padding: 5px 14px;
         }}
-        QPushButton#primaryAction:hover {{ background: {COLORS['accent_hover']}; }}
-        QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{
-            background: {COLORS['surface']};
-            border: 1px solid {COLORS['border']};
-            border-radius: 4px;
+        QPushButton#primaryAction:hover {{
+            background-color: {COLORS['teal_hover']};
+            border-color: {COLORS['teal_hover']};
+        }}
+        QPushButton#primaryAction:pressed {{
+            background-color: {COLORS['teal_pressed']};
+        }}
+        QPushButton#primaryAction:disabled {{
+            background-color: #13393B;
+            color: #4D7375;
+            border-color: #19474A;
+        }}
+        QPushButton#cancelAction {{
+            background-color: rgba(239, 68, 68, 0.16);
+            color: #FCA5A5;
+            border: 1px solid {COLORS['danger']};
+            font-weight: 700;
+            padding: 5px 12px;
+        }}
+        QPushButton#cancelAction:hover {{
+            background-color: rgba(239, 68, 68, 0.28);
+        }}
+        QWidget#metadataStrip {{
+            background-color: #0E171D;
+            border-bottom: 1px solid {COLORS['border_hairline']};
+        }}
+        QWidget#bottomControlBar {{
+            background-color: {COLORS['bg_surface']};
+            border-top: 1px solid {COLORS['border_hairline']};
+        }}
+        QWidget#bottomControlBar QPushButton {{
+            padding: 4px 8px;
+            font-size: 13px;
+            min-height: 18px;
+        }}
+        QWidget#triageSidebar {{
+            background-color: {COLORS['bg_surface']};
+            border-left: 1px solid {COLORS['border_hairline']};
+        }}
+        QFrame#kpiCard {{
+            background-color: {COLORS['bg_control']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 5px;
+        }}
+        QPushButton#filterTab {{
+            background-color: transparent;
+            color: {COLORS['text_muted']};
+            border: none;
+            border-bottom: 2px solid transparent;
+            border-radius: 0px;
             padding: 6px 8px;
-            min-height: 20px;
+            font-size: 13px;
+            font-weight: 600;
         }}
-        QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
-        QLineEdit:focus {{ border: 2px solid {COLORS['accent']}; }}
-        QSlider::groove:horizontal {{
-            height: 5px;
-            background: {COLORS['border']};
-            border-radius: 2px;
+        QPushButton#filterTab:hover {{
+            color: {COLORS['text_primary']};
         }}
-        QSlider::handle:horizontal {{
-            background: {COLORS['accent']};
-            width: 14px;
-            margin: -5px 0;
-            border-radius: 7px;
+        QPushButton#filterTab:checked {{
+            background-color: transparent;
+            color: {COLORS['text_primary']};
+            border: none;
+            border-bottom: 2px solid {COLORS['teal']};
         }}
-        QSlider:focus {{ outline: 2px solid {COLORS['accent']}; }}
-        QProgressBar {{
-            background: {COLORS['side_surface']};
-            border: 1px solid {COLORS['border']};
-            border-radius: 4px;
-            text-align: center;
-            min-height: 16px;
+        QFrame#targetRow {{
+            background-color: {COLORS['bg_surface']};
+            border-bottom: 1px solid {COLORS['border_hairline']};
         }}
-        QProgressBar::chunk {{ background: {COLORS['accent']}; border-radius: 3px; }}
-        QStatusBar {{ background: {COLORS['side_surface']}; color: {COLORS['ink']}; }}
+        QFrame#targetRow[selected="true"] {{
+            background-color: {COLORS['bg_control']};
+            border-left: 2px solid {COLORS['teal']};
+        }}
+        QFrame#loupeBox {{
+            background-color: {COLORS['bg_obsidian']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 8px;
+        }}
+        QPushButton#confirmBtn {{
+            background-color: rgba(16, 185, 129, 0.14);
+            color: {COLORS['emerald']};
+            border: 1px solid {COLORS['emerald']};
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 13px;
+            font-weight: 700;
+        }}
+        QPushButton#confirmBtn:hover {{
+            background-color: rgba(16, 185, 129, 0.25);
+        }}
+        QPushButton#dismissBtn {{
+            background-color: {COLORS['bg_obsidian']};
+            color: {COLORS['text_secondary']};
+            border: 1px solid {COLORS['border_hairline']};
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 13px;
+            font-weight: 600;
+        }}
+        QPushButton#dismissBtn:hover {{
+            color: #FCA5A5;
+            border-color: {COLORS['danger']};
+            background-color: rgba(239, 68, 68, 0.14);
+        }}
+        QWidget#exportFooter {{
+            background-color: {COLORS['bg_surface']};
+            border-top: 1px solid {COLORS['border_hairline']};
+        }}
+        QPushButton#exportCsvBtn {{
+            background-color: {COLORS['bg_control']};
+            color: {COLORS['teal_hover']};
+            border: 1px solid {COLORS['teal']};
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-weight: 700;
+        }}
+        QPushButton#exportCsvBtn:hover {{
+            background-color: rgba(14, 165, 164, 0.16);
+        }}
+        QPushButton#exportCsvBtn:disabled {{
+            background-color: {COLORS['disabled_surface']};
+            color: {COLORS['text_muted']};
+            border-color: {COLORS['border_hairline']};
+        }}
+        QScrollArea {{
+            border: none;
+            background-color: {COLORS['bg_surface']};
+        }}
+        QScrollArea > QWidget > QWidget {{
+            background-color: {COLORS['bg_surface']};
+        }}
+        QScrollBar:vertical {{
+            background: {COLORS['bg_surface']};
+            width: 8px;
+            margin: 0px;
+        }}
+        QScrollBar::handle:vertical {{
+            background: {COLORS['border_hairline']};
+            border-radius: 8px;
+            min-height: 24px;
+        }}
+        QScrollBar::handle:vertical:hover {{
+            background: {COLORS['border_active']};
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0px;
+        }}
         QToolTip {{
-            background: {COLORS['ink']};
-            color: {COLORS['surface']};
-            border: 1px solid {COLORS['ink']};
-            padding: 5px;
+            background-color: {COLORS['bg_control']};
+            color: {COLORS['text_primary']};
+            border: 1px solid {COLORS['border_active']};
+            padding: 6px 8px;
+            font-family: {MONO_FONT_FAMILY};
+            font-size: 13px;
         }}
-        QScrollArea {{ border: none; background: transparent; }}
-        QScrollArea > QWidget > QWidget {{ background: transparent; }}
+        QMessageBox {{
+            background-color: {COLORS['bg_surface']};
+            color: {COLORS['text_primary']};
+        }}
         """
     )

@@ -1,0 +1,36 @@
+name: Windows portable
+on:
+  push:
+    branches: [aquarescue-clean]
+    paths: ['app/**', 'core/**', 'models/**', 'assets/**', 'requirements.txt', 'AquaRescue.spec', 'build_exe.bat', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare CPU runtime
+        shell: cmd
+        run: |
+          python -m venv venv || exit /b 1
+          venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu || exit /b 1
+          venv\Scripts\python.exe -m pip install -r requirements.txt || exit /b 1
+          venv\Scripts\python.exe -m pytest -q || exit /b 1
+          call build_exe.bat
+      - name: Check and publish portable package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $expected = (Get-Content models/yolo11n.sha256 -Raw).Trim()
+          if ((Get-FileHash dist/AquaRescue/_internal/models/yolo11n.pt).Hash -ne $expected) { throw 'Model mismatch' }
+          if (!(Test-Path dist/AquaRescue/_internal/python313.dll)) { throw 'Missing runtime' }
+          Compress-Archive -Path dist/AquaRescue -DestinationPath AquaRescue-Windows.zip
+          gh release create "desktop-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" AquaRescue-Windows.zip --target "$env:GITHUB_SHA" --title "AquaRescue 2.0 for Windows" --notes "Extract the entire ZIP, then open AquaRescue.exe. Keep _internal beside the executable." --latest=false

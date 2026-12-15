@@ -1,17 +1,49 @@
-"""End-to-end workspace checks using local synthetic image/video fixtures."""
+"""End-to-end integration tests for AquaRescue 2.0 image & video triage."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pandas as pd
 from PySide6.QtCore import QEventLoop, QTimer
 
 from app.window import AquaRescueWindow
-from core.preprocessing.image_io import save_image
+from core.rescue import yolo_detector as detector
+
+
+class _Tensor:
+    def __init__(self, values) -> None:
+        self.values = np.asarray(values, dtype=np.float32)
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.values
+
+
+class _FakeSequenceModel:
+    """Deterministic fake YOLO11n model returning configured detections per predict call."""
+
+    def __init__(self, frame_boxes: list[tuple[list[list[float]], list[float]]]) -> None:
+        self._frame_boxes = frame_boxes
+        self._call_index = 0
+
+    def predict(self, **_kwargs):
+        idx = min(self._call_index, len(self._frame_boxes) - 1)
+        self._call_index += 1
+        xyxy, confs = self._frame_boxes[idx]
+        cls = [0] * len(confs)
+        boxes = SimpleNamespace(
+            xyxy=_Tensor(xyxy),
+            conf=_Tensor(confs),
+            cls=_Tensor(cls),
+        )
+        return [SimpleNamespace(boxes=boxes)]
 
 
 def wait_until(predicate, timeout_ms: int = 10_000) -> bool:
-    """Process the Qt event queue until a condition is true or times out."""
     if predicate():
         return True
     event_loop = QEventLoop()
@@ -31,195 +63,199 @@ def wait_until(predicate, timeout_ms: int = 10_000) -> bool:
 
 def _write_video(path: Path) -> bool:
     writer = cv2.VideoWriter(
-        str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10.0, (32, 24)
+        str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10.0, (120, 90)
     )
     if not writer.isOpened():
         writer.release()
         return False
-    first = np.full((24, 32, 3), (0, 0, 255), dtype=np.uint8)
-    first[5:18, 6:20] = (255, 0, 0)
-    second = first.copy()
-    second[5:18, 6:20] = (0, 255, 0)
-    second[12:22, 20:30] = (255, 0, 0)
-    writer.write(first)
-    writer.write(second)
+    for idx in range(3):
+        frame = np.full((90, 120, 3), (45, 70, 55), dtype=np.uint8)
+        cv2.circle(frame, (30 + idx * 20, 45), 8, (40, 140, 220), -1)
+        writer.write(frame)
     writer.release()
     return True
 
 
-def test_image_workspace_loads_segments_and_evaluates_manual_mask(
+def test_image_triage_loupe_confirm_dismiss_and_exports(
     tmp_path: Path,
+    monkeypatch,
 ) -> None:
-    source = np.full((32, 36, 3), (0, 0, 255), dtype=np.uint8)
-    source[8:24, 9:25] = (255, 0, 0)
-    image_path = tmp_path / "research image Δ.png"
-    ok, encoded = cv2.imencode(".png", source)
+    image = np.full((240, 320, 3), (65, 85, 70), dtype=np.uint8)
+    image[40:70, 50:72] = (20, 120, 230)
+    image[110:136, 140:160] = (40, 90, 210)
+    image[170:190, 210:228] = (180, 180, 180)
+    image_path = tmp_path / "flood_scene_Δ.png"
+    ok, encoded = cv2.imencode(".png", image)
     assert ok
     image_path.write_bytes(encoded.tobytes())
 
+    fake_model = _FakeSequenceModel(
+        [
+            (
+                [[50, 40, 72, 70], [140, 110, 160, 136], [210, 170, 228, 190]],
+                [0.82, 0.38, 0.31],
+            )
+        ]
+    )
+    monkeypatch.setattr(detector, "_load_model", lambda _path: fake_model)
+
     window = AquaRescueWindow()
     try:
-        image = window.image_workspace
-        image.open_image(image_path)
+        window.open_image(image_path)
         assert wait_until(
-            lambda: image.source_bgr is not None and image._worker is None
+            lambda: window.source_rgb is not None and window._image_worker is None
         )
-        assert image.source_info.width == 36
-        assert image.source_info.height == 32
+        assert window.analyze_button.isEnabled()
+        for control in (window.timeline, window.timestamp_label, window.play_pause_button, window.next_target_button):
+            assert control.isHidden()
+        assert "320×240 px" in window.feed_info_label.text()
 
-        image.compute_histogram()
+        assert window._active_profile.confidence == 0.25
+        assert not window._active_profile.tiling
+        # Cancel discards the in-flight result and allows a fresh run.
+        window.run_analysis()
+        assert window.analyze_button.isHidden()
+        assert not window.cancel_button.isHidden()
+        window.cancel_button.click()
+        assert wait_until(lambda: window._image_worker is None)
+        assert window._analysis is None
+        assert window.analyze_button.isEnabled()
+
+        # Run inference
+        window.run_analysis()
         assert wait_until(
-            lambda: image.histogram_data is not None and image._worker is None
+            lambda: window._analysis is not None and window._image_worker is None
         )
-        assert int(image.histogram_data.counts.sum()) == (
-            source.shape[0] * source.shape[1]
-        )
+        assert "ms" in window.telemetry_label.text()
+        assert "--ms" not in window.telemetry_label.text()
 
-        image.extract_candidates_checkbox.setChecked(True)
-        image.run_segmentation()
-        assert wait_until(
-            lambda: image.segmentation is not None and image._worker is None
-        )
-        assert image.segmentation.result.mask.shape == source.shape[:2]
-        assert image.segmentation.water_analysis.water_pixels > 0
-        assert image.segmentation.candidates
-        assert image.segmentation.candidate_overlay_bgr is not None
-        assert "not people" in image.candidate_details.text().lower()
-        assert window.evaluation_workspace.predicted_mask is not None
+        # KPIs & sorted target queue
+        assert window.sidebar.detected_value.text() == "3"
+        assert window.sidebar.confirmed_value.text() == "0"
+        assert window.sidebar.review_value.text() == "3"
+        assert window.sidebar.tab_all.text() == "All"
+        assert window.sidebar.tab_review.text() == "Needs Review"
+        assert window.sidebar.tab_confirmed.text() == "Confirmed"
 
-        image.segmentation_controls.saturation_min.setValue(31)
-        assert not image.segmentation_current
-        assert "stale" in image.result_state_label.text().lower()
-        assert not image.export_panel.save_mask_button.isEnabled()
-        assert window.evaluation_workspace.predicted_mask is None
-        image.segmentation_controls.saturation_min.setValue(30)
-        assert image.segmentation_current
-        assert image.export_panel.save_mask_button.isEnabled()
-        assert window.evaluation_workspace.predicted_mask is not None
+        rows = window.sidebar.row_widgets
+        assert [r.target.target_id for r in rows] == ["Person 1", "Person 2", "Person 3"]
+        # Person 2 (first < 50% pending review target) is auto-expanded with 4.0x loupe
+        from PySide6.QtWidgets import QLabel, QPushButton
+        texts = [item.text() for cls in (QLabel, QPushButton) for item in window.findChildren(cls)]
+        assert all("SAR" not in text.upper() for text in texts)
+        assert {"Zoom Preview (4×)", "Confirm", "Remove", "Needs Review"} <= set(texts)
+        assert rows[0].drawer.isHidden()
+        assert not rows[1].drawer.isHidden()
+        assert rows[2].drawer.isHidden()
+        assert rows[1].loupe_image.pixmap() is not None
+        assert not rows[1].loupe_image.pixmap().isNull()
 
-        reference_path = tmp_path / "manual water mask.png"
-        save_image(
-            reference_path,
-            image.segmentation.result.mask,
-            color_space="GRAY",
-        )
-        evaluation = window.evaluation_workspace
-        evaluation.load_reference_mask(reference_path)
-        assert wait_until(
-            lambda: evaluation.reference_mask is not None and evaluation._worker is None
-        )
-        evaluation.evaluate()
-        assert wait_until(
-            lambda: evaluation.metrics is not None and evaluation._worker is None
-        )
-        assert evaluation.metrics.intersection_over_union == 1.0
-        assert evaluation.metrics.dice_coefficient == 1.0
+        # Confirm Person 2 -> KPIs and tabs update immediately
+        rows[1].confirm_button.click()
+        assert window.sidebar.detected_value.text() == "3"
+        assert window.sidebar.confirmed_value.text() == "1"
+        assert window.sidebar.review_value.text() == "2"
+        assert window.sidebar.tab_confirmed.text() == "Confirmed"
+        assert window.sidebar.tab_review.text() == "Needs Review"
 
-        rescue = window.rescue_workspace
-        rescue.open_image(image_path)
-        assert wait_until(lambda: rescue.source_bgr is not None and rescue._worker is None)
-        assert rescue.clear_button.isEnabled()
-        assert rescue.advanced_panel.isHidden()
-        rescue.advanced_toggle_button.setChecked(True)
-        assert not rescue.advanced_panel.isHidden()
-        rescue.run_analysis()
-        assert wait_until(lambda: rescue.analysis is not None and rescue._worker is None)
-        assert rescue.analysis.image_width == 36
-        assert rescue.analysis.image_height == 32
-        assert rescue.candidate_table.rowCount() == len(rescue.analysis.candidates)
-        assert rescue.candidate_preview._pixmap is not None
-        assert rescue.analysis.candidates
-        rescue.candidate_table.selectRow(0)
-        assert rescue.review_status.isEnabled()
-        assert "heuristic" in rescue.reasoning_label.text().lower()
-        rescue.review_status.setCurrentIndex(rescue.review_status.findData("confirmed"))
-        assert any(
-            candidate.review_status == "confirmed"
-            for candidate in rescue._candidates
-        )
-        rescue.rescue_controls.min_area.setValue(10)
-        assert not rescue.analysis_current
-        assert not rescue.export_json_button.isEnabled()
-        rescue.rescue_controls.reset_defaults()
-        assert rescue.analysis_current
-        assert rescue.export_json_button.isEnabled()
-        rescue.clear_input()
-        assert rescue.source_bgr is None
-        assert not rescue.run_button.isEnabled()
+        # Select & dismiss Person 3 -> KPIs drop and dismissed excluded from export
+        p03_id = rows[2].target.candidate_id
+        window.sidebar.select_target(p03_id)
+        p03_row = next(r for r in window.sidebar.row_widgets if r.target.candidate_id == p03_id)
+        p03_row.dismiss_button.click()
+        assert window.sidebar.detected_value.text() == "2"
+        assert window.sidebar.review_value.text() == "1"
+
+        # Viewport controls: Show Original, Enhance Contrast, Zoom
+        window.compare_raw_button.setChecked(True)
+        assert window.canvas._compare_raw is True
+        window.contrast_enhance_button.setChecked(True)
+        assert window.canvas._contrast_enhance is True
+        window.canvas.set_zoom_100()
+        assert window.zoom_pct_button.text() == "100%"
+        window.canvas.zoom_in()
+        assert window.canvas.zoom_percent > 100
+        window.canvas.fit_to_view()
+
+        # Save Image & Coordinates CSV
+        annotated_path = tmp_path / "annotated_out.png"
+        csv_path = tmp_path / "sar_coords.csv"
+        def select_export(*args, **kwargs):
+            assert "SAR" not in kwargs["suggested_path"].name.upper()
+            assert "SAR" not in kwargs["title"].upper()
+            return (annotated_path if "PNG" in kwargs["file_filter"] else csv_path, True)
+
+        monkeypatch.setattr("app.window.choose_save_path", select_export)
+        window.export_annotated_frame()
+        window.export_sar_csv()
+
+        assert annotated_path.is_file()
+        assert csv_path.is_file()
+        df = pd.read_csv(csv_path)
+        assert all("SAR" not in col.upper() for col in df.columns)
+        assert list(df["target_id"]) == ["Person 1", "Person 2"]
+        assert list(df["status"]) == ["Needs Review", "Confirmed"]
+        assert str(df.loc[0, "model_sha256"]) == window._model_integrity.actual_digest
     finally:
         window.close()
 
 
-def test_video_workspace_loads_navigates_processes_and_analyzes(tmp_path: Path) -> None:
-    video_path = tmp_path / "short research clip.avi"
+def test_video_smart_target_timeline_next_target_and_csv_export(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    video_path = tmp_path / "sar_clip.avi"
     if not _write_video(video_path):
         import pytest
 
         pytest.skip("Installed OpenCV backend cannot create MJPG test videos.")
 
+    # Frame 0: empty, Frame 1: review-band 0.35, Frame 2: high-conf 0.85
+    fake_model = _FakeSequenceModel(
+        [
+            ([], []),
+            ([[20, 25, 38, 48]], [0.35]),
+            ([[55, 28, 76, 54]], [0.85]),
+        ]
+    )
+    monkeypatch.setattr(detector, "_load_model", lambda _path: fake_model)
+
     window = AquaRescueWindow()
     try:
-        video = window.video_workspace
-        video.open_video(video_path)
+        window.open_video(video_path)
+        assert window.input_mode == "video"
+        assert window.video_info is not None
+        for control in (window.timeline, window.timestamp_label, window.play_pause_button, window.next_target_button):
+            assert not control.isHidden()
+        assert window.play_pause_button.isEnabled()
+        assert window.timeline.isEnabled()
+
+        window.run_analysis()
         assert wait_until(
-            lambda: video.video_info is not None and video.current_frame_bgr is not None
+            lambda: window._video_analysis_complete and window._video_worker is None
         )
-        assert video.current_frame_index == 0
-        assert not video._playing
+        # Auto-jumped to first frame with detections (frame 1)
+        assert window.current_frame_index == 1
+        assert window.timeline._markers == {1: "review", 2: "high"}
+        assert window.next_target_button.isEnabled()
+        assert window.sidebar.detected_value.text() == "1"
+        assert window.sidebar.review_value.text() == "1"
 
-        video.process_current_frame()
-        assert wait_until(
-            lambda: video.current_mask is not None and video._frame_worker is None
+        # Jump to next target -> frame 2
+        window.jump_to_next_target()
+        assert window.current_frame_index == 2
+        assert window.sidebar.detected_value.text() == "1"
+        assert window.sidebar.confirmed_value.text() == "0"
+
+        # Export CSV across all video frames
+        csv_path = tmp_path / "video_sar_coords.csv"
+        monkeypatch.setattr(
+            "app.window.choose_save_path",
+            lambda *_args, **_kwargs: (csv_path, True),
         )
-        assert video.current_mask.shape == (24, 32)
-
-        heartbeat_count = 0
-        heartbeat = QTimer()
-        heartbeat.setInterval(1)
-
-        def process_gui_heartbeat() -> None:
-            nonlocal heartbeat_count
-            heartbeat_count += 1
-
-        heartbeat.timeout.connect(process_gui_heartbeat)
-        heartbeat.start()
-        video.analyze_video()
-        assert wait_until(
-            lambda: bool(video.analysis_records) and video._analysis_worker is None
-        )
-        heartbeat.stop()
-        assert heartbeat_count > 0
-        assert len(video.analysis_records) == 2
-        assert video.coverage_plot.axes.lines
-        assert window.evaluation_workspace.predicted_mask is not None
-
-        video.segmentation_controls.hue_min.setValue(81)
-        assert not video.analysis_results_current
-        assert not video.export_panel.export_metrics_button.isEnabled()
-        assert "stale" in video.result_state_label.text().lower()
-        video.analyze_video()
-        assert video.analysis_records == []
-        assert not video.export_panel.export_metrics_button.isEnabled()
-        assert wait_until(
-            lambda: bool(video.analysis_records) and video._analysis_worker is None
-        )
-        assert video.analysis_results_current
-        assert video.analysis_config.hue_min == 81
-        assert video.export_panel.export_metrics_button.isEnabled()
-
-        rescue = window.rescue_workspace
-        rescue.open_video(video_path)
-        assert rescue.input_mode == "video"
-        assert rescue.video_info is not None
-        rescue.run_analysis()
-        assert wait_until(
-            lambda: rescue._video_worker is None
-            and len(rescue.rescue_frame_records) == 2
-        )
-        assert rescue.rescue_results_current
-        assert [row["frame_index"] for row in rescue.rescue_frame_records] == [0, 1]
-        assert rescue.candidate_preview._pixmap is not None
-        assert rescue.export_json_button.isEnabled()
-        assert rescue.video_scope_selector.isEnabled()
+        window.export_sar_csv()
+        df = pd.read_csv(csv_path)
+        assert list(df["frame_number"]) == [2, 3]
+        assert list(df["confidence_band"]) == ["human_review", "high_confidence"]
     finally:
         window.close()

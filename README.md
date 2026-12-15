@@ -1,86 +1,54 @@
-# AquaRescue
+# AquaRescue 2.0
 
-AquaRescue is a local desktop **Search & Rescue Analysis Tool** for inspecting UAV RGB images and videos from flood and water environments using traditional Digital Image Processing (DIP). Its primary **Rescue Analysis** workspace highlights **Potential Person**, **Floating Object**, and **Unknown Candidate** regions for human review, displays their visual measurements and classification reasoning, supports frame-by-frame video candidate analysis and experimental tracking, and exports review records to CSV and JSON. Supporting **Water Analysis** and **Evaluation** workspaces provide configurable HSV potential-water segmentation, video coverage history, and manual reference-mask comparison. Candidate outputs are heuristic suggestions requiring human verification, not confirmed person or survivor detections.
+A Windows desktop application for reviewing people in aerial flood imagery and video. Detection runs locally with a fine-tuned YOLO11n model. Operators review every candidate before relying on the results. Empty frames can still contain people.
 
-> **Search & Rescue pipeline guide:** [docs/PIPELINE_README.md](docs/PIPELINE_README.md) — architecture, DIP methods, data adapters, application operation, video tracking, evaluation protocol, configuration, team responsibilities, tests, and limitations.
+## Windows
 
-## Requirements
+Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and look for **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
 
-- Python 3.12 or newer
-- Git
-- The approved Python packages listed in `requirements.txt`
+1. Select **Open image or video**, or drop a file into the window.
+2. Select **Analyze**. One full-frame configuration handles both images and video at 960 px and a 0.25 confidence cutoff.
+3. Inspect each proposed person with the 4× original crop. **Show Original** hides boxes. **Enhance Contrast** adjusts the display.
+4. Choose **Confirm** or **Remove**. Green denotes a score of at least 50%. Only human review confirms a detection.
+5. Use **Save Image** or **Save Report (CSV)**. The report retains pending and confirmed candidates. A person can appear in multiple video frames.
 
-`requirements.txt` records the six approved direct dependencies. `requirements-lock.txt` pins the resolved environment, including their required transitive packages, for repeatable installation. The lock snapshot is generated and verified on Linux with Python 3.14; installation and packaging still need independent Windows verification.
+## Data
 
-## Create and activate a virtual environment
+| Collection | Images | Scope |
+| --- | ---: | --- |
+| Initial flood collection, including 19pakfloods | 405 | Curated V1 collection with 2,089 person labels |
+| [YOLO Floods Relief](https://app.roboflow.com/hussein-u6mdn/yolo-floods-relief-niqwc/1) | 781 | Source inventory supplied by the team |
+| [SeaDronesSee](https://universe.roboflow.com/datasetlabel/seadronessee-r8wdm) | 2,857 | Source inventory supplied by the team |
 
-### Linux
+The merged V2 inventory contains **2,461 images** across 1,776 training, 460 validation and 225 test images. Source inventories precede selection and do not measure the final training split. The separate cloud preparation archive contains 4,648 training, 1,311 validation and 634 test images (6,593 total).
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python --version
-```
+## Detection results
 
-Confirm the reported Python version is 3.12 or newer.
+The mixed test set contains 225 images and 3,342 person annotations. The first three rows come from the original comparison. The final two rows use the same 960 px evaluation settings in a later paired run.
 
-### Windows PowerShell
+| Checkpoint | Precision | Recall | mAP@50 | mAP@50–95 |
+| --- | ---: | ---: | ---: | ---: |
+| Pretrained YOLO11n | 12.86% | 43.00% | 13.84% | 4.37% |
+| V1 | 25.43% | 11.10% | 11.35% | 3.61% |
+| **V2** | **90.06%** | **85.64%** | **91.03%** | **46.60%** |
+| V2 paired run | 90.05% | 85.61% | 91.03% | 46.59% |
+| Cloud candidate | 17.40% | 17.98% | 9.66% | 2.21% |
+
+V2 remains active. Its mAP@50 exceeds the pretrained baseline by 77.19 percentage points. The cloud run reported 83.9% on a different validation set. The local test does not establish the cause of the regression. The original V1 flood-only test measured 80.96% precision on 15 images with 60 annotations.
+
+## Development
+
+Use a Windows virtual environment with PyTorch and torchvision installed. Install the CPU build of PyTorch on machines without CUDA. Run these commands from the repository root.
 
 ```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python --version
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m app.main
+.\venv\Scripts\python.exe -m pytest -q
+cmd /c build_exe.bat
 ```
 
-### Windows Command Prompt
+The build produces `dist/AquaRescue/AquaRescue.exe`. The application checks `models/yolo11n.pt` against `models/yolo11n.sha256`. The training scripts in `pipeline/` require separate datasets and initial checkpoints. Run them in an isolated training copy because they can replace the deployed weights.
 
-```bat
-py -3 -m venv .venv
-.venv\Scripts\activate.bat
-python --version
-```
+## Training
 
-Confirm the reported Python version is 3.12 or newer in either Windows shell.
-
-## Install and verify dependencies
-
-With the virtual environment activated:
-
-```bash
-python -m pip install -r requirements-lock.txt
-python -m pip check
-python -m pytest
-```
-
-The documented/tested environment for this MVP is Linux with CPython 3.14.7. The application requires Python 3.12 or newer; other supported Python/platform combinations still need their own verification.
-
-## Launch AquaRescue
-
-With the virtual environment activated, from the project root run:
-
-```bash
-python -m app.main
-```
-
-The application opens directly in **Rescue Analysis**:
-1. Import a local UAV image (`Open image`) or video (`Open video`).
-2. Click **Analyze** to run traditional DIP candidate generation (advanced settings are collapsed by default with sensible defaults active).
-3. Compare the original input beside annotated **Potential Person**, **Floating Object**, and **Unknown Candidate** regions; for videos, switch between all frame candidates, the current frame, or persistent experimental tracks.
-4. Select any candidate to highlight its bounding region on the image/frame, read its DIP reasoning and visual measurements, and update its review decision (`Requires Human Review`, `Confirmed Candidate`, or `False Alarm`).
-5. Export candidate review records and provenance to CSV or JSON.
-
-Supporting water-segmentation tools remain available in **Water Analysis** (with Still Image and Video Frame modes), and **Evaluation** compares a predicted water mask with a manually annotated binary reference mask. No dataset is downloaded automatically.
-
-## Design system
-
-The desktop visual system is documented in [`DESIGN.md`](DESIGN.md). Its 18 named base color tokens are implemented in `app/theme.py`; `.impeccable/design.json` records the token ramps and component references. Ramp colors are design references; the application uses the named base tokens.
-
-Masks report pixel counts and pixel percentages only; they do not represent geographic area. HSV thresholding can include reflections, shadows, roofs, and permanent water, and can miss floodwater. The unchanged default baseline has been evaluated against the 700-pair Floodwater manual set; see [Testing Strategy](docs/TESTING_STRATEGY.md) for the protocol, per-image files, aggregate results, and failure review. This is visible-water mask agreement, not floodwater classification or field validation.
-
-The Search & Rescue workspace produces traditional-DIP candidate regions for human review only. Category names and rule scores are heuristics, not confirmed person/object detection or probabilities. SeaDronesSee has not been acquired for evaluation, NITC Person Rescue remains permission-gated, and Floodwater labels water/background only. The Linux implementation and environment tests are exercised locally. Windows instructions are provided above, but Windows installation, codecs, and packaging have not been verified.
-
-To update approved package versions, edit only the six direct dependencies in `requirements.txt`, resolve them in a clean supported Python environment, then regenerate `requirements-lock.txt` with `python -m pip freeze --local`. Review the resolved changes before using the updated lock.
-
-## Current status and limitations
-
-The app has a working traditional HSV threshold baseline and manual-mask metric calculation. Its evaluation on the full manual subset is documented, but thresholds remain scene-dependent: shadows, reflections, roofs, and permanent water can be included, and floodwater can be missed. Pixel coverage is not geographic area. Candidate regions are experimental geometry proposals for human inspection only. Video codec support depends on the local OpenCV build.
+Hussein Ahmed completed two local runs and one cloud run. Amir is preparing the next checkpoint. Evaluate it on the same held-out split before changing the deployed model.

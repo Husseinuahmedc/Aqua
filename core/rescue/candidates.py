@@ -58,6 +58,10 @@ class Candidate:
     source_methods: tuple[str, ...]
     review_status: CandidateReviewStatus = "needs_review"
 
+    detection_confidence: float | None = None
+    confidence_band: str | None = None
+    detector_model: str | None = None
+
     def to_record(self) -> dict[str, object]:
         """Return a flat, JSON/CSV-friendly record with feature fields included."""
         record: dict[str, object] = {
@@ -73,7 +77,11 @@ class Candidate:
             "area_pixels": self.area_pixels,
             "category": self.category,
             "category_label": format_category_label(self.category),
-            "rule_score": self.rule_score,
+            "rule_score": self.rule_score if self.detection_confidence is None else None,
+            "detection_confidence": self.detection_confidence,
+            "confidence_band": self.confidence_band,
+            "detector_model": self.detector_model,
+            "score_type": "model_confidence" if self.detection_confidence is not None else "dip_rule_score",
             "source_methods": ";".join(self.source_methods),
             "review_status": self.review_status,
             "review_status_label": format_review_status(self.review_status),
@@ -84,6 +92,13 @@ class Candidate:
 
 def describe_candidate_reasoning(candidate: Candidate) -> str:
     """Explain the transparent DIP measurements behind a candidate's category."""
+    if candidate.detection_confidence is not None:
+        band = "Higher confidence" if candidate.confidence_band == "higher_confidence" else "Needs review"
+        return (
+            f"YOLO person prediction. Model confidence: {candidate.detection_confidence:.1%}. "
+            f"{band}. "
+            "Confidence is a model score, not a calibrated probability or confirmation of a survivor."
+        )
     features = candidate.features
     aspect = features.get("aspect_ratio", 0.0)
     solidity = features.get("solidity", 0.0)

@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 from threading import Event, Lock
 
+import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QThread, Signal
 
