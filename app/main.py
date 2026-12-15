@@ -1,4 +1,4 @@
-"""AquaRescue 2.0 desktop application entry point."""
+"""AquaRescue 2.1 desktop application entry point."""
 
 import ctypes
 import logging
@@ -43,7 +43,7 @@ def _set_windows_app_id() -> None:
 
 
 def main() -> int:
-    """Create and run the AquaRescue 2.0 AquaRescue workstation."""
+    """Create and run the AquaRescue 2.1 AquaRescue workstation."""
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     os.environ.setdefault("YOLO_OFFLINE", "true")
     _configure_frozen_stdio_and_logging()
@@ -70,11 +70,41 @@ def main() -> int:
         if isinstance(existing_app, QApplication)
         else QApplication(sys.argv)
     )
-    application.setApplicationName("AquaRescue 2.0")
+    application.setApplicationName("AquaRescue 2.1")
     application.setOrganizationName("AquaRescue")
     application.setWindowIcon(create_sar_app_icon())
     application.setFont(QFont("Segoe UI", 10))
     apply_application_theme(application)
+
+    if "--self-test" in sys.argv:
+        try:
+            window = AquaRescueWindow()
+            window.close()
+            import torch
+            import torchvision
+            import numpy as np
+            from app.components.sar_models import STANDARD_FLOOD_PROFILE
+            from core.rescue.yolo_detector import detect_people_rgb
+            from core.preprocessing.flood import FILTERS, enhance
+            keep = torchvision.ops.nms(torch.tensor([[0.,0.,8.,8.],[0.,0.,8.,8.]]),
+                                       torch.tensor([0.9, 0.8]), 0.5)
+            if keep.tolist() != [0]:
+                raise RuntimeError("Native NMS failed")
+            sample = np.zeros((480, 640, 3), np.uint8)
+            if "--sample" in sys.argv:
+                import cv2
+                sample = cv2.cvtColor(cv2.imread(sys.argv[sys.argv.index("--sample")+1]), cv2.COLOR_BGR2RGB)
+            for key in FILTERS:
+                enhance(sample, key)
+            detections = detect_people_rgb(sample, image_id="check", frame_index=0,
+                                            config=STANDARD_FLOOD_PROFILE.to_rescue_config())
+            logging.info("Self-test passed. Native NMS and inference completed with %d candidates", len(detections))
+            if "--sample" in sys.argv and not detections:
+                return 3
+            return 0
+        except Exception:
+            logging.exception("Portable inference self-test failed")
+            return 2
 
     window = AquaRescueWindow()
     window.show()

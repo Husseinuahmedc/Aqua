@@ -169,8 +169,15 @@ def test_image_triage_loupe_confirm_dismiss_and_exports(
         # Viewport controls: Show Original, Enhance Contrast, Zoom
         window.compare_raw_button.setChecked(True)
         assert window.canvas._compare_raw is True
-        window.contrast_enhance_button.setChecked(True)
-        assert window.canvas._contrast_enhance is True
+        for key, btn in window.presets.items():
+            btn.click()
+            assert not window.canvas._compare_raw
+            assert window.canvas.filter_key == key
+            assert window.canvas.display_rgb().shape == window.source_rgb.shape
+            assert not btn.icon().isNull()
+        window.compare_raw_button.click()
+        assert window.canvas.display_rgb() is window.source_rgb
+        window.compare_raw_button.click()
         window.canvas.set_zoom_100()
         assert window.zoom_pct_button.text() == "100%"
         window.canvas.zoom_in()

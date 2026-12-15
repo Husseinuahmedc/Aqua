@@ -1,4 +1,4 @@
-"""Headless startup and layout checks for the AquaRescue 2.0 workstation."""
+"""Headless startup and layout checks for the AquaRescue 2.1 workstation."""
 
 from app.window import AquaRescueWindow
 
@@ -17,7 +17,7 @@ def test_main_window_starts_without_fake_metrics(
         for widget in [window, *window.findChildren(QWidget), *window.findChildren(QAction)]:
             for key in ("text", "windowTitle", "toolTip", "statusTip", "accessibleName"):
                 assert "SAR" not in str(widget.property(key)).upper()
-        assert window.windowTitle() == "AquaRescue 2.0"
+        assert window.windowTitle() == "AquaRescue 2.1"
         assert window.sidebar.width() == 364
 
         # Command bar defaults and zero-overlap geometry check
@@ -25,7 +25,7 @@ def test_main_window_starts_without_fake_metrics(
         assert not hasattr(window, "high_altitude_profile_button")
         assert window.analyze_button.text() == "Analyze"
         assert not window.analyze_button.isEnabled()
-        assert "Model Ready" == window.telemetry_label.text()
+        assert "Weights verified" == window.telemetry_label.text()
         assert window._model_integrity.verified is True
 
         # Zero fake initial KPIs

@@ -1,16 +1,29 @@
-# AquaRescue 2.0
+# AquaRescue 2.1
 
 A Windows desktop application for reviewing people in aerial flood imagery and video. Detection runs locally with a fine-tuned YOLO11n model. Operators review every candidate before relying on the results. Empty frames can still contain people.
 
 ## Windows
 
-Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and look for **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
+Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **AquaRescue 2.1 for Windows** and download **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
 
 1. Select **Open image or video**, or drop a file into the window.
 2. Select **Analyze**. One full-frame configuration handles both images and video at 960 px and a 0.25 confidence cutoff.
-3. Inspect each proposed person with the 4× original crop. **Show Original** hides boxes. **Enhance Contrast** adjusts the display.
+3. Inspect each proposed person with the 4× original crop. **Show Original** temporarily hides both boxes and filters.
 4. Choose **Confirm** or **Remove**. Green denotes a score of at least 50%. Only human review confirms a detection.
 5. Use **Save Image** or **Save Report (CSV)**. The report retains pending and confirmed candidates. A person can appear in multiple video frames.
+
+## Flood scene filters
+
+The filmstrip previews the same frame under each correction. Adjust strength and compare against Natural. Analysis and the 4× inspection crop always use original pixels. Save Image includes the selected filter and annotations, or the unmodified frame while Show Original is on.
+
+| Situation | Filter | Method |
+| --- | --- | --- |
+| Dark streets and buildings | Shadows | A luminance curve lifts darker tones preferentially. |
+| Dazzling water | Reflections | Compress bright tones. A saturated reflection cannot reveal lost details. |
+| Flat or hazy footage | Low contrast | CLAHE limits local histogram equalization to reduce noise amplification. |
+| Grainy low-light footage | Noise | A bilateral filter smooths similar intensities. Check tiny people against the original. |
+
+The Windows release pipeline unpacks the ZIP, creates the desktop window, checks native torchvision NMS and runs model inference before publishing.
 
 ## Data
 

@@ -58,10 +58,19 @@ excludes = [
     "PySide6.QtWebEngineWidgets",
 ]
 
+# Torchvision loads its native ops by filename. Both _C and _C_stable exist across releases.
+from importlib.util import find_spec
+from PyInstaller.utils.hooks import copy_metadata
+tv = Path(find_spec("torchvision").origin).parent
+extensions = [(str(p), "torchvision") for p in tv.glob("*.pyd")]
+if not any(tv.glob("_C*.pyd")):
+    raise RuntimeError("Torchvision native operations are missing")
+datas += copy_metadata("torchvision") + copy_metadata("torch") + copy_metadata("ultralytics")
+
 a = Analysis(
     [str(PROJECT_ROOT / "app" / "main.py")],
     pathex=[str(PROJECT_ROOT)],
-    binaries=[],
+    binaries=extensions,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QWidget
 
 from app.components.sar_models import TriageTarget
 from app.theme import COLORS
-from core.rescue.visualization import apply_clahe_rgb
+from core.preprocessing.flood import enhance
 
 SUPPORTED_DROP_EXTS = {
     ".jpg",
@@ -64,14 +64,15 @@ class OpticalCanvasWidget(QWidget):
         self.setAcceptDrops(True)
 
         self._raw_rgb: np.ndarray | None = None
-        self._clahe_rgb: np.ndarray | None = None
+        self._filtered_rgb: np.ndarray | None = None
         self._raw_pixmap: QPixmap | None = None
-        self._clahe_pixmap: QPixmap | None = None
+        self._filtered_pixmap: QPixmap | None = None
 
         self._targets: tuple[TriageTarget, ...] = ()
         self._selected_id: str | None = None
         self._compare_raw = False
-        self._contrast_enhance = False
+        self.filter_key = "none"
+        self.strength = 75
 
         self._zoom = 1.0
         self._fit_mode = True
@@ -95,9 +96,9 @@ class OpticalCanvasWidget(QWidget):
 
     def clear(self) -> None:
         self._raw_rgb = None
-        self._clahe_rgb = None
+        self._filtered_rgb = None
         self._raw_pixmap = None
-        self._clahe_pixmap = None
+        self._filtered_pixmap = None
         self._targets = ()
         self._selected_id = None
         self._hit_boxes = []
@@ -117,9 +118,9 @@ class OpticalCanvasWidget(QWidget):
     ) -> None:
         """Display a new RGB frame and optional target overlay without modifying source."""
         self._raw_rgb = image_rgb
-        self._clahe_rgb = None
+        self._filtered_rgb = None
         self._raw_pixmap = _rgb_to_qpixmap(image_rgb)
-        self._clahe_pixmap = None
+        self._filtered_pixmap = None
         self._targets = tuple(targets)
         self._selected_id = selected_id
         if reset_view:
@@ -148,20 +149,24 @@ class OpticalCanvasWidget(QWidget):
             self._compare_raw = enabled
             self.update()
 
-    def set_contrast_enhance(self, enabled: bool) -> None:
-        if enabled != self._contrast_enhance:
-            self._contrast_enhance = enabled
-            self.update()
+    def set_filter(self, key, strength):
+        self.filter_key, self.strength = key, strength
+        self._filtered_pixmap = self._filtered_rgb = None
+        self.update()
 
-    def _active_pixmap(self) -> QPixmap | None:
-        if self._raw_pixmap is None:
-            return None
-        if self._contrast_enhance:
-            if self._clahe_pixmap is None and self._raw_rgb is not None:
-                self._clahe_rgb = apply_clahe_rgb(self._raw_rgb)
-                self._clahe_pixmap = _rgb_to_qpixmap(self._clahe_rgb)
-            return self._clahe_pixmap or self._raw_pixmap
-        return self._raw_pixmap
+    def display_rgb(self):
+        if self._compare_raw or self.filter_key == "none" or self._raw_rgb is None:
+            return self._raw_rgb
+        if self._filtered_rgb is None:
+            self._filtered_rgb = enhance(self._raw_rgb, self.filter_key, self.strength)
+        return self._filtered_rgb
+
+    def _active_pixmap(self):
+        if self._compare_raw or self.filter_key == "none" or self._raw_pixmap is None:
+            return self._raw_pixmap
+        if self._filtered_pixmap is None:
+            self._filtered_pixmap = _rgb_to_qpixmap(self.display_rgb())
+        return self._filtered_pixmap
 
     def _fit_scale(self) -> float:
         if self._raw_pixmap is None or self.width() <= 0 or self.height() <= 0:
@@ -378,6 +383,12 @@ class OpticalCanvasWidget(QWidget):
             self._targets,
             key=lambda t: (1 if t.candidate_id == self._selected_id else 0),
         )
+        occupied = []
+        for target in ordered:
+            if not target.is_dismissed:
+                x, y, w, h = target.candidate.bbox
+                occupied.append(QRectF(img_rect.left()+x*scale-2, img_rect.top()+y*scale-2,
+                                       w*scale+4, h*scale+4))
         for target in ordered:
             if target.is_dismissed:
                 continue
@@ -431,7 +442,15 @@ class OpticalCanvasWidget(QWidget):
             pill_y = sy1 - pill_h - 4.0
             if pill_y < 4.0:
                 pill_y = min(float(self.height()) - pill_h - 4.0, sy2 + 4.0)
-            pill_rect = QRectF(pill_x, pill_y, pill_w, pill_h)
+            self._hit_boxes.append((box_rect.adjusted(-6, -6, 6, 6), target.candidate_id))
+            candidates = (QRectF(px, py, pill_w, pill_h)
+                          for py in (pill_y, sy2+5, sy1-2*pill_h-9)
+                          for px in (pill_x, sx2-pill_w, sx1-pill_w/2))
+            pill_rect = next((r for r in candidates if self.rect().contains(r.toAlignedRect())
+                              and not any(r.intersects(prev) for prev in occupied)), None)
+            if pill_rect is None:
+                continue
+            occupied.append(pill_rect.adjusted(-2, -2, 2, 2))
 
             if is_high or is_selected:
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -446,5 +465,4 @@ class OpticalCanvasWidget(QWidget):
 
             painter.drawText(pill_rect, Qt.AlignmentFlag.AlignCenter, label)
 
-            self._hit_boxes.append((box_rect.adjusted(-6.0, -6.0, 6.0, 6.0), target.candidate_id))
             self._hit_boxes.append((pill_rect.adjusted(-2.0, -2.0, 2.0, 2.0), target.candidate_id))

@@ -6,10 +6,10 @@ from typing import Literal
 import cv2
 import numpy as np
 from numpy.typing import NDArray
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
-    QFileDialog,
+    QButtonGroup, QSlider, QToolButton, QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -22,7 +22,9 @@ from PySide6.QtWidgets import (
 )
 
 from app.components.file_dialogs import choose_save_path
-from app.components.optical_canvas import OpticalCanvasWidget
+from app.components.optical_canvas import OpticalCanvasWidget, _rgb_to_qpixmap
+from core.preprocessing.flood import FILTERS, enhance
+from PySide6.QtGui import QIcon
 from app.components.sar_models import (
     STANDARD_FLOOD_PROFILE,
     DetectionProfile,
@@ -74,10 +76,10 @@ class AquaRescueWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("AquaRescue 2.0")
+        self.setWindowTitle("AquaRescue 2.1")
         self.setWindowIcon(create_sar_app_icon())
         self.setMinimumSize(1100, 660)
-        self.resize(1480, 900)
+        self.resize(1280, 760)
 
         self.input_mode: Literal["none", "image", "video"] = "none"
         self.source_path: Path | None = None
@@ -150,18 +152,22 @@ class AquaRescueWindow(QMainWindow):
         self.canvas.file_dropped.connect(self._on_file_dropped)
         vp_layout.addWidget(self.canvas, 1)
 
+        self.filters = self._build_filters()
+        vp_layout.addWidget(self.filters)
         self.tools_bar = self._build_bottom_bar()
         vp_layout.addWidget(self.tools_bar)
         self.welcome = QWidget(self.canvas)
         hero = QVBoxLayout(self.welcome)
-        hero.setSpacing(16)
+        hero.setContentsMargins(72, 46, 72, 52)
+        hero.setSpacing(18)
         hero.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo = QLabel()
         logo.setPixmap(create_sar_app_icon(76).pixmap(76,76))
-        heading = QLabel("Find people in aerial footage")
+        heading = QLabel("Review flood footage")
         heading.setStyleSheet("font: 600 30px 'Segoe UI'; color:#F1F7FA")
-        hint = QLabel("Drop an image or video here to get started")
+        hint = QLabel("Drop a photo or video here to inspect the scene and find people.")
         hint.setStyleSheet("font: 16px 'Segoe UI'; color:#ADBFCC")
+        self.welcome.setObjectName("welcome")
         self.choose_file = QPushButton("Open image or video")
         self.choose_file.setObjectName("primaryAction")
         self.choose_file.setMinimumSize(220,46)
@@ -191,7 +197,7 @@ class AquaRescueWindow(QMainWindow):
     def _build_command_bar(self) -> QWidget:
         bar = QWidget()
         bar.setObjectName("topCommandBar")
-        bar.setFixedHeight(64)
+        bar.setFixedHeight(62)
 
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(14, 0, 14, 0)
@@ -204,7 +210,7 @@ class AquaRescueWindow(QMainWindow):
         icon_label.setPixmap(create_sar_app_icon(24).pixmap(24, 24))
         icon_label.setFixedSize(24, 24)
 
-        title_label = QLabel("AquaRescue 2.0")
+        title_label = QLabel("AquaRescue")
         title_label.setObjectName("brandTitle")
         title_label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
@@ -229,7 +235,7 @@ class AquaRescueWindow(QMainWindow):
         self.analyze_button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.analyze_button.setMinimumWidth(125)
         self.analyze_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.analyze_button.setToolTip("Find people in this image or video")
+        self.analyze_button.setToolTip("Find people in the original image or video")
         self.analyze_button.clicked.connect(self.run_analysis)
 
         self.cancel_button = QPushButton("Cancel")
@@ -243,9 +249,7 @@ class AquaRescueWindow(QMainWindow):
         center_wrap.addWidget(self.open_image_button)
         center_wrap.addWidget(self.analyze_button)
         center_wrap.addWidget(self.cancel_button)
-        layout.addLayout(center_wrap)
 
-        layout.addStretch(1)
 
         # Right Telemetry Pill
         self.telemetry_pill = QFrame()
@@ -257,14 +261,16 @@ class AquaRescueWindow(QMainWindow):
 
         self.telemetry_dot = QFrame()
         self.telemetry_dot.setFixedSize(8, 8)
-        self.telemetry_label = QLabel("Model Ready")
+        self.telemetry_label = QLabel("Weights verified")
         self.telemetry_label.setStyleSheet(
             f"font-family: {MONO_FONT_FAMILY}; font-size: 11px; font-weight: 600; "
             f"color: {COLORS['text_primary']};"
         )
         pill_layout.addWidget(self.telemetry_dot)
         pill_layout.addWidget(self.telemetry_label)
+        self.telemetry_label.setStyleSheet('color:#22554f;font-size:12px')
         layout.addWidget(self.telemetry_pill)
+        layout.addLayout(center_wrap)
 
         return bar
 
@@ -290,9 +296,69 @@ class AquaRescueWindow(QMainWindow):
             f"font-family: {MONO_FONT_FAMILY}; font-size: 11px; font-weight: 700; "
             f"color: {COLORS['teal_hover']};"
         )
+        self.progress_label.setStyleSheet('color:#154741;font-size:12px')
         self.telemetry_pill.layout().addWidget(self.progress_label)
 
         return strip
+
+    def _build_filters(self):
+        panel = QFrame()
+        panel.setObjectName("filmstrip")
+        row = QHBoxLayout(panel)
+        row.setContentsMargins(14, 8, 14, 8)
+        row.setSpacing(7)
+        self.effects = QButtonGroup(panel)
+        self.presets = {}
+        for key, (label, hint) in FILTERS.items():
+            btn = QToolButton()
+            btn.setText(label)
+            btn.setToolTip(hint)
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            btn.setIconSize(QSize(82, 40))
+            btn.setCheckable(True)
+            btn.setFixedSize(96, 75)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.effects.addButton(btn)
+            self.presets[key] = btn
+            row.addWidget(btn)
+            btn.clicked.connect(lambda checked=False, k=key: self._change_filter(k))
+        self.presets["none"].setChecked(True)
+        row.addSpacing(8)
+        controls = QVBoxLayout()
+        self.level = QLabel("Filter strength")
+        self.strength = QSlider(Qt.Orientation.Horizontal)
+        self.strength.setRange(0, 100)
+        self.strength.setValue(75)
+        self.strength.setMinimumWidth(110)
+        self.strength.setEnabled(False)
+        self.strength.setTracking(False)
+        self.strength.valueChanged.connect(lambda _: self._change_filter(self.canvas.filter_key))
+        controls.addWidget(self.level)
+        controls.addWidget(self.strength)
+        note = QLabel("View only")
+        note.setToolTip("Detection always uses the original frame. Save Image includes the visible filter.")
+        controls.addWidget(note)
+        row.addLayout(controls, 1)
+        return panel
+
+    def _change_filter(self, key):
+        self.compare_raw_button.setChecked(False)
+        value = self.strength.value()
+        self.strength.setEnabled(key != "none")
+        self.level.setText(f"Strength   {value}%" if key != "none" else "Filter strength")
+        self.canvas.set_filter(key, value)
+
+    def _set_previews(self):
+        self.presets["none"].setChecked(True)
+        self._change_filter("none")
+        self.strength.setValue(75)
+        h, w = self.source_rgb.shape[:2]
+        ratio = max(164/w, 80/h)
+        thumb = cv2.resize(self.source_rgb, (max(164, round(w*ratio)), max(80, round(h*ratio))), interpolation=cv2.INTER_AREA)
+        y, x = (thumb.shape[0]-80)//2, (thumb.shape[1]-164)//2
+        for key, button in self.presets.items():
+            img = enhance(thumb[y:y+80,x:x+164], key)
+            button.setIcon(QIcon(_rgb_to_qpixmap(img)))
 
     def _build_bottom_bar(self) -> QWidget:
         bar = QWidget()
@@ -309,16 +375,7 @@ class AquaRescueWindow(QMainWindow):
         self.compare_raw_button.setToolTip("Hide all overlays to inspect raw water pixels.")
         self.compare_raw_button.toggled.connect(self._on_compare_raw_toggled)
 
-        self.contrast_enhance_button = QPushButton("Enhance Contrast")
-        self.contrast_enhance_button.setCheckable(True)
-        self.contrast_enhance_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.contrast_enhance_button.setToolTip(
-            "Apply visual CLAHE glare/turbidity enhancement on display canvas."
-        )
-        self.contrast_enhance_button.toggled.connect(self._on_contrast_enhance_toggled)
-
         layout.addWidget(self.compare_raw_button)
-        layout.addWidget(self.contrast_enhance_button)
         layout.addWidget(self._v_divider())
 
         # Video Playback & Smart Target Timeline
@@ -394,7 +451,7 @@ class AquaRescueWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _refresh_telemetry_pill(self) -> None:
-        latency_str = f"{self._last_latency_ms:.0f} ms" if self._last_latency_ms is not None else "Model Ready"
+        latency_str = f"{self._last_latency_ms:.0f} ms" if self._last_latency_ms is not None else "Weights verified"
         self.telemetry_label.setText(latency_str if self._model_integrity.verified else "Model Error")
 
         report = self._model_integrity
@@ -421,7 +478,7 @@ class AquaRescueWindow(QMainWindow):
             self.feed_info_label.setText("")
         else:
             h, w = self.source_rgb.shape[:2]
-            self.feed_info_label.setText(f"{self.source_path.name}  ·  {w}×{h} px")
+            self.feed_info_label.setText(f"{self.feed_info_label.fontMetrics().elidedText(self.source_path.name, Qt.TextElideMode.ElideMiddle, 420)}  ·  {w}×{h} px")
 
 
     def _is_analyzing(self) -> bool:
@@ -452,7 +509,7 @@ class AquaRescueWindow(QMainWindow):
         for widget in (self.play_pause_button, self.timeline, self.timestamp_label, self.next_target_button, self.video_separator):
             widget.setVisible(is_video)
         self.compare_raw_button.setEnabled(has_media)
-        self.contrast_enhance_button.setEnabled(has_media)
+        self.filters.setVisible(has_media)
         self.zoom_out_button.setEnabled(has_media)
         self.zoom_pct_button.setEnabled(has_media)
         self.zoom_in_button.setEnabled(has_media)
@@ -485,10 +542,7 @@ class AquaRescueWindow(QMainWindow):
 
     def _on_compare_raw_toggled(self, checked: bool) -> None:
         self.canvas.set_compare_raw(checked)
-        self._refresh_metadata_strip()
-
-    def _on_contrast_enhance_toggled(self, checked: bool) -> None:
-        self.canvas.set_contrast_enhance(checked)
+        self.compare_raw_button.setText("Back to review" if checked else "Show Original")
         self._refresh_metadata_strip()
 
     def _on_canvas_zoom_changed(self, zoom_pct: int) -> None:
@@ -553,6 +607,7 @@ class AquaRescueWindow(QMainWindow):
         self.video_info = None
         self.source_bgr = output.image_bgr
         self.source_rgb = cv2.cvtColor(output.image_bgr, cv2.COLOR_BGR2RGB)
+        self._set_previews()
         self.canvas.set_frame(self.source_rgb, targets=(), selected_id=None, reset_view=True)
         self.sidebar.update_state(
             (),
@@ -592,6 +647,7 @@ class AquaRescueWindow(QMainWindow):
         total_frames = info.frame_count or 1
         self.timeline.set_video_state(frame_count=total_frames, current_frame=0, markers={})
         self._update_timestamp_label()
+        self._set_previews()
         self.canvas.set_frame(self.source_rgb, targets=(), selected_id=None, reset_view=True)
         self.sidebar.update_state(
             (),
@@ -1062,8 +1118,8 @@ class AquaRescueWindow(QMainWindow):
             return
         path, overwrite = selected
         try:
-            annotated = draw_tactical_reticles_rgb(
-                self.source_rgb,
+            annotated = self.source_rgb if self.canvas._compare_raw else draw_tactical_reticles_rgb(
+                self.canvas.display_rgb(),
                 self._targets,
                 selected_candidate_id=self._selected_id,
             )
@@ -1121,6 +1177,8 @@ class AquaRescueWindow(QMainWindow):
 
     def _on_error(self, message: str) -> None:
         self.progress_label.setVisible(False)
+        self.telemetry_label.setText("Analysis failed")
+        self.telemetry_dot.setStyleSheet("background:#f87171;border-radius:4px")
         self.status_changed.emit(f"Error: {message}")
         QMessageBox.warning(self, "AquaRescue 2.0", message)
 

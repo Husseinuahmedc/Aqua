@@ -368,3 +368,28 @@ def apply_application_theme(application: QApplication) -> None:
         }}
         """
     )
+
+    application.setStyleSheet(application.styleSheet() + """
+        QWidget#topCommandBar { background:#f8fafc; border-bottom:1px solid #dae3e9; }
+        #topCommandBar QLabel#brandTitle {color:#12333b;font-size:20px; letter-spacing:0px;}
+        #topCommandBar QPushButton {min-height:24px; border:1px solid #c9d6dc; background:white;color:#213941;padding:5px 18px;border-radius:9px;}
+        #topCommandBar QPushButton:hover {background:#e2efef;}
+        #topCommandBar QPushButton#primaryAction {background:#087a71;color:white;border-color:#087a71;}
+        #topCommandBar QPushButton#primaryAction:hover {background:#07665e;}
+        #topCommandBar QPushButton#cancelAction {background:#fee2e2;color:#991b1b;}
+        #topCommandBar QFrame#telemetryPill {border:0;background:#e3eeec;}
+        #topCommandBar QFrame#telemetryPill QLabel {color:#155e54;}
+        #filmstrip, #bottomControlBar, #metadataStrip {background:#16212c;border:none;}
+        #filmstrip QLabel {color:#cedbe2;font-size:12px;}
+        #filmstrip QToolButton {background:#202f3a;color:#d0dae1;border:2px solid transparent;border-radius:8px;font-size:12px;}
+        #filmstrip QToolButton:checked {background:#163e40;color:#89f7df;border-color:#3ed9bc;font-weight:600;}
+        #filmstrip QToolButton:hover {border-color:#8cd5ce;}
+        #filmstrip QSlider::groove:horizontal {height:5px;border-radius:2px;background:#405261;}
+        #filmstrip QSlider::sub-page:horizontal {background:#34d5b6;}
+        #filmstrip QSlider::handle:horizontal {width:14px;margin:-5px 0;background:#f2fafa;border-radius:7px;}
+        #welcome {background:#122431;border:1px solid #30515b;border-radius:24px;}
+        #welcome QPushButton {border-radius:10px;}
+        #bottomControlBar QPushButton {padding:4px 7px; font-size:12px;}
+        #triageSidebar QPushButton#filterTab {padding:4px 6px;}
+        #triageSidebar QFrame#targetRow {border-radius:9px;}
+    """)

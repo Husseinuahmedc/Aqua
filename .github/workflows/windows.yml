@@ -33,4 +33,10 @@ jobs:
           if ((Get-FileHash dist/AquaRescue/_internal/models/yolo11n.pt).Hash -ne $expected) { throw 'Model mismatch' }
           if (!(Test-Path dist/AquaRescue/_internal/python313.dll)) { throw 'Missing runtime' }
           Compress-Archive -Path dist/AquaRescue -DestinationPath AquaRescue-Windows.zip
-          gh release create "desktop-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" AquaRescue-Windows.zip --target "$env:GITHUB_SHA" --title "AquaRescue 2.0 for Windows" --notes "Extract the entire ZIP, then open AquaRescue.exe. Keep _internal beside the executable." --latest=false
+          Expand-Archive AquaRescue-Windows.zip -DestinationPath unpacked
+          $exe = (Resolve-Path unpacked/AquaRescue/AquaRescue.exe).Path
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
+          if (!$test.WaitForExit(180000)) { $test.Kill(); throw 'Portable test timed out' }
+          Get-Content "$env:LOCALAPPDATA/AquaRescue/aquarescue.log" -Tail 35
+          if ($test.ExitCode -ne 0) { throw "Detection failed ($($test.ExitCode))" }
+          gh release create "desktop-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" AquaRescue-Windows.zip --target "$env:GITHUB_SHA" --title "AquaRescue 2.1 for Windows" --notes "Extract the entire ZIP, then open AquaRescue.exe. Keep _internal beside the executable." --latest=false
