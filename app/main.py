@@ -78,6 +78,7 @@ def main() -> int:
 
     if "--self-test" in sys.argv:
         try:
+            logging.info("Opening test window")
             window = AquaRescueWindow()
             window.close()
             import torch
@@ -86,6 +87,7 @@ def main() -> int:
             from app.components.sar_models import STANDARD_FLOOD_PROFILE
             from core.rescue.yolo_detector import detect_people_rgb
             from core.preprocessing.flood import FILTERS, enhance
+            logging.info("Checking native NMS")
             keep = torchvision.ops.nms(torch.tensor([[0.,0.,8.,8.],[0.,0.,8.,8.]]),
                                        torch.tensor([0.9, 0.8]), 0.5)
             if keep.tolist() != [0]:
@@ -96,6 +98,7 @@ def main() -> int:
                 sample = cv2.cvtColor(cv2.imread(sys.argv[sys.argv.index("--sample")+1]), cv2.COLOR_BGR2RGB)
             for key in FILTERS:
                 enhance(sample, key)
+            logging.info("Running V2")
             detections = detect_people_rgb(sample, image_id="check", frame_index=0,
                                             config=STANDARD_FLOOD_PROFILE.to_rescue_config())
             from app.components.comparison import MODELS, predict
@@ -116,4 +119,15 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from multiprocessing import freeze_support
+    freeze_support()
+    if "--self-test" in sys.argv:
+        import faulthandler
+        trace = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "AquaRescue"
+        trace.mkdir(exist_ok=True, parents=True)
+        diagnostic = (trace / "diagnostics.log").open("w")
+        faulthandler.dump_traceback_later(35, repeat=True, file=diagnostic)
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        os.environ.setdefault("OMP_NUM_THREADS", "2")
+
     raise SystemExit(main())

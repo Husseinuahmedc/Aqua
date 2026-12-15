@@ -36,7 +36,11 @@ jobs:
           Expand-Archive AquaRescue-Windows.zip -DestinationPath unpacked
           $exe = (Resolve-Path unpacked/AquaRescue/AquaRescue.exe).Path
           $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
-          if (!$test.WaitForExit(240000)) { $test.Kill(); throw 'Portable test timed out' }
+          if (!$test.WaitForExit(180000)) {
+            $test.Kill()
+            Get-Content "$env:LOCALAPPDATA/AquaRescue/*.log" -Tail 60 -ErrorAction Continue
+            throw 'Portable test timed out'
+          }
           Get-Content "$env:LOCALAPPDATA/AquaRescue/aquarescue.log" -Tail 35
           if ($test.ExitCode -ne 0) { throw "Detection failed ($($test.ExitCode))" }
           gh release create "desktop-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" AquaRescue-Windows.zip --target "$env:GITHUB_SHA" --title "AquaRescue 2.2 for Windows" --notes "Includes four verified checkpoints and flood filters. Extract the entire ZIP, then open AquaRescue.exe. Keep _internal beside the executable." --latest=false
