@@ -1,0 +1,12 @@
+AquaRescue checkpoint comparison
+dataset_v2/data.yaml (working directory dataset_v2), split=test, imgsz=960
+225 images, 3342 instances, class 0 person. Ultralytics 8.3.150, RTX 3050, batch 4, workers 0.
+
+Checkpoint         Precision   Recall   mAP@50   mAP@50-95   Inference/image
+best_v2.pt            90.05%   85.61%   91.03%      46.59%           17.2 ms
+best_v3_cloud.pt      17.40%   17.98%    9.66%       2.21%            8.4 ms
+
+Deploy best_v2.pt as best.pt and yolo11n.pt. V2 leads by 81.37 percentage
+points on test mAP@50 and has substantially higher recall and precision.
+The reported 83.9% cloud validation score uses a different evaluation.
+The discrepancy remains unexplained. Timings are single-run measurements.

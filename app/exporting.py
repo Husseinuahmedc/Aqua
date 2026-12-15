@@ -14,6 +14,30 @@ from core.rescue.candidates import Candidate
 from core.rescue.pipeline import RescueAnalysis, RescueConfig
 from core.water.segmentation import SegmentationConfig
 
+REPORT_CSV_COLUMNS = (
+    "target_id",
+    "candidate_id",
+    "confidence",
+    "confidence_pct",
+    "confidence_band",
+    "status",
+    "review_status",
+    "x",
+    "y",
+    "width",
+    "height",
+    "center_x",
+    "center_y",
+    "area_pixels",
+    "frame_number",
+    "timestamp",
+    "timestamp_ms",
+    "track_id",
+    "profile",
+    "model_sha256",
+    "source_file",
+)
+
 IMAGE_CANDIDATE_CSV_COLUMNS = (
     "candidate_id",
     "image_id",
@@ -263,7 +287,7 @@ def build_video_candidate_metadata(
         ),
         "interpretation": (
             "YOLO predictions or traditional-DIP candidates requiring human review. "
-            "Tracks are not confirmed objects or verified rescue victims."
+            "Tracks are not confirmed objects or verified rescue people."
         ),
     }
 
@@ -329,3 +353,76 @@ def export_video_candidates_json(
         "candidates": list(candidate_records),
     }
     return export_json(path, payload, overwrite=overwrite)
+
+
+def format_timestamp_ms(timestamp_ms: float | None) -> str:
+    """Format milliseconds into MM:SS.mmm for coordinate logs."""
+    if timestamp_ms is None or timestamp_ms < 0:
+        return "N/A"
+    total_seconds = timestamp_ms / 1000.0
+    minutes = int(total_seconds // 60)
+    seconds = total_seconds % 60.0
+    return f"{minutes:02d}:{seconds:06.3f}"
+
+
+def export_sar_coordinates_csv(
+    path: Path | str,
+    *,
+    source_path: Path | str,
+    targets: Sequence[Mapping[str, object]],
+    profile_label: str,
+    model_sha256: str,
+    overwrite: bool = False,
+) -> Path:
+    """Export non-dismissed victim detections with coordinates and SHA-256 digest."""
+    records: list[dict[str, object]] = []
+    source_name = str(source_path)
+    for item in targets:
+        candidate = item["candidate"]
+        if not isinstance(candidate, Candidate):
+            raise TypeError("Expected Candidate instance in export target mapping.")
+        if candidate.review_status == "false_alarm":
+            continue
+        conf = (
+            float(candidate.detection_confidence)
+            if candidate.detection_confidence is not None
+            else float(candidate.rule_score)
+        )
+        x, y, w, h = candidate.bbox
+        frame_idx = item.get("frame_index", candidate.frame_index)
+        frame_num = int(frame_idx) + 1 if frame_idx is not None else 1
+        ts_ms = item.get("timestamp_ms")
+        ts_float = float(ts_ms) if isinstance(ts_ms, (int, float)) else None
+        status_label = "Confirmed" if candidate.review_status == "confirmed" else "Needs Review"
+        band_label = "high_confidence" if conf >= 0.50 else "human_review"
+        records.append(
+            {
+                "target_id": str(item["target_id"]),
+                "candidate_id": candidate.candidate_id,
+                "confidence": round(conf, 6),
+                "confidence_pct": f"{conf * 100:.1f}%",
+                "confidence_band": band_label,
+                "status": status_label,
+                "review_status": candidate.review_status,
+                "x": x,
+                "y": y,
+                "width": w,
+                "height": h,
+                "center_x": round(candidate.center[0], 2),
+                "center_y": round(candidate.center[1], 2),
+                "area_pixels": candidate.area_pixels,
+                "frame_number": frame_num,
+                "timestamp": format_timestamp_ms(ts_float),
+                "timestamp_ms": round(ts_float, 3) if ts_float is not None else None,
+                "track_id": item.get("track_id") or "",
+                "profile": profile_label,
+                "model_sha256": model_sha256,
+                "source_file": source_name,
+            }
+        )
+    return export_records_csv(
+        path,
+        records,
+        columns=REPORT_CSV_COLUMNS,
+        overwrite=overwrite,
+    )

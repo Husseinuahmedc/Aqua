@@ -1,7 +1,10 @@
-# Approved direct dependencies; transitive pins are recorded in requirements-lock.txt.
+# Approved direct dependencies for AquaRescue 2.0 ("SAR VISION OS").
+# Transitive locks from initial baseline are recorded in requirements-lock.txt.
 PySide6==6.12.0
 opencv-python==5.0.0.93
 numpy==2.5.4
 pandas==3.1.0
 matplotlib==3.11.2
+ultralytics==8.3.150
+pyinstaller==6.22.3
 pytest==9.2.0
