@@ -1,4 +1,4 @@
-"""Headless startup and layout checks for the AquaRescue 2.2 workstation."""
+"""Headless startup and layout checks for the AquaRescue 2.3 workstation."""
 
 from app.window import AquaRescueWindow
 
@@ -17,7 +17,7 @@ def test_main_window_starts_without_fake_metrics(
         for widget in [window, *window.findChildren(QWidget), *window.findChildren(QAction)]:
             for key in ("text", "windowTitle", "toolTip", "statusTip", "accessibleName"):
                 assert "SAR" not in str(widget.property(key)).upper()
-        assert window.windowTitle() == "AquaRescue 2.2"
+        assert window.windowTitle() == "AquaRescue 2.3"
         assert window.sidebar.width() == 364
 
         # Command bar defaults and zero-overlap geometry check

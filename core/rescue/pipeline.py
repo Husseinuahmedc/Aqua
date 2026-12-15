@@ -39,6 +39,8 @@ class RescueConfig:
     yolo_review_threshold: float = 0.60
     yolo_image_size: int = 960
     yolo_preprocessing: str = "original"
+    flood_filter: str = "none"
+    filter_strength: int = 0
     yolo_tiling: bool = False
     yolo_tile_size: int = 640
 

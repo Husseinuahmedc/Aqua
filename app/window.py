@@ -1,6 +1,7 @@
 """AquaRescue 2.0 single-screen Search-and-Rescue workstation."""
 
 from pathlib import Path
+from dataclasses import replace
 from typing import Literal
 
 import cv2
@@ -76,7 +77,7 @@ class AquaRescueWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("AquaRescue 2.2")
+        self.setWindowTitle("AquaRescue 2.3")
         self.setWindowIcon(create_sar_app_icon())
         self.setMinimumSize(1100, 660)
         self.resize(1280, 760)
@@ -90,6 +91,7 @@ class AquaRescueWindow(QMainWindow):
         self.current_timestamp_ms: float | None = None
 
         self._active_profile: DetectionProfile = STANDARD_FLOOD_PROFILE
+        self._result_filter = None
         self._analysis: RescueAnalysis | None = None
         self._targets: tuple[TriageTarget, ...] = ()
         self._video_targets_by_frame: dict[int, tuple[TriageTarget, ...]] = {}
@@ -291,6 +293,9 @@ class AquaRescueWindow(QMainWindow):
             f"font-family: {MONO_FONT_FAMILY}; font-size: 11px; color: {COLORS['text_secondary']};"
         )
         layout.addWidget(self.feed_info_label)
+        self.filter_status = QLabel()
+        self.filter_status.setStyleSheet("font:600 13px 'Segoe UI';color:#7ae8d3")
+        layout.addWidget(self.filter_status)
         layout.addStretch(1)
 
         self.progress_label = QLabel("")
@@ -329,19 +334,29 @@ class AquaRescueWindow(QMainWindow):
         row.addSpacing(8)
         controls = QVBoxLayout()
         self.level = QLabel("Filter strength")
+        self.why = QLabel()
+        self.why.setStyleSheet("color:#9bb3c5;font-size:11px")
+        self.why.setWordWrap(True)
+        self.why.setMinimumWidth(105)
         self.strength = QSlider(Qt.Orientation.Horizontal)
         self.strength.setRange(0, 100)
         self.strength.setValue(75)
         self.strength.setMinimumWidth(110)
         self.strength.setEnabled(False)
         self.strength.setTracking(False)
+        self.strength.sliderMoved.connect(lambda v: self.level.setText(f"Strength   {v}%"))
         self.strength.valueChanged.connect(lambda _: self._change_filter(self.canvas.filter_key))
         controls.addWidget(self.level)
         controls.addWidget(self.strength)
-        note = QLabel("View only")
-        note.setToolTip("Detection always uses the original frame. Save Image includes the visible filter.")
-        controls.addWidget(note)
+        controls.addWidget(self.why)
         row.addLayout(controls, 1)
+        self.impact_button = QPushButton("Before / after")
+        self.impact_button.setStyleSheet("QPushButton {background:#105a55; color:#edfffb; border-radius:8px; padding:4px 10px;} QPushButton:hover {background:#11786e;} QPushButton:disabled {background:#263a46;color:#a3b4c0;}")
+        self.impact_button.setToolTip("Run V2 twice on this frame and compare matched detections.")
+        self.impact_button.setMinimumHeight(38)
+        self.impact_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.impact_button.clicked.connect(self._impact)
+        row.addWidget(self.impact_button)
         return panel
 
     def _change_filter(self, key):
@@ -350,6 +365,23 @@ class AquaRescueWindow(QMainWindow):
         self.strength.setEnabled(key != "none")
         self.level.setText(f"Strength   {value}%" if key != "none" else "Filter strength")
         self.canvas.set_filter(key, value)
+        self._sync_controls()
+
+    def _settings(self):
+        key = self.canvas.filter_key
+        return (key, self.strength.value()) if key != "none" and self.strength.value() else ("none", 0)
+
+    def _filter_label(self):
+        key, level = self._settings()
+        return f"{FILTERS[key][0]} {level}%" if level else "Natural"
+
+    def _impact(self):
+        if self._playing:
+            self.toggle_playback()
+        from app.components.filter_impact import FilterDialog
+        dialog = FilterDialog(self.source_rgb, *self._settings(), self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _set_previews(self):
         self.presets["none"].setChecked(True)
@@ -496,12 +528,24 @@ class AquaRescueWindow(QMainWindow):
         has_media = self.source_rgb is not None and self.source_path is not None
         is_video = self.input_mode == "video" and self.video_info is not None
 
+        stale = self._result_filter is not None and self._result_filter != self._settings()
+        self.filters.setEnabled(not busy)
+        self.why.setText({"none":"Preview a correction","shadow":"Lift dark areas","contrast":"Reveal local detail","reflection":"Dim bright water","noise":"Smooth grain"}[self.canvas.filter_key])
+        self.impact_button.setEnabled(has_media and not busy and bool(self._settings()[1]))
+        self.strength.setVisible(self.canvas.filter_key != "none")
+        key = self.canvas.filter_key
+        if key == "none":
+            self.level.setText("Select a filter")
+        self.filter_status.setText(("Preview • Analyze again   /   " if stale else "Model input   /   ") + self._filter_label())
+        self.filter_status.setStyleSheet("font-weight:600;color:" + ("#ffc566" if stale else "#66dfca"))
+        self.canvas.hide_stale = stale
+        self.canvas.update()
         self.welcome.setVisible(not has_media)
         self.choose_file.setEnabled(not busy)
         self.choose_file.setText("Opening…" if busy else "Open image or video")
         for widget in (self.tools_bar, self.info_strip, self.open_image_button):
             widget.setVisible(has_media)
-        self.sidebar.setVisible(has_media and (self._analysis is not None or self._video_analysis_complete or bool(self._targets)))
+        self.sidebar.setVisible(has_media and not stale and (self._analysis is not None or self._video_analysis_complete or bool(self._targets)))
         self.open_image_button.setEnabled(not busy)
 
         running = analyzing_vid or (analyzing_img and has_media and self._loading_analysis)
@@ -582,6 +626,7 @@ class AquaRescueWindow(QMainWindow):
         self._stop_playback_worker()
         self._close_seek_reader()
         self._analysis = None
+        self._result_filter = None
         self._targets = ()
         self._video_targets_by_frame = {}
         self._video_frame_timestamps = {}
@@ -697,7 +742,8 @@ class AquaRescueWindow(QMainWindow):
         source = self.source_path.name
         if self.input_mode == "video":
             source = f"Frame {self.current_frame_index+1}   /   {source}"
-        dialog = ComparisonDialog(self.source_rgb, source, self)
+        frame = enhance(self.source_rgb, *self._settings())
+        dialog = ComparisonDialog(frame, source, self, self._filter_label())
         dialog.exec()
         dialog.deleteLater()
 
@@ -705,7 +751,9 @@ class AquaRescueWindow(QMainWindow):
         """Execute calibrated YOLO11n inference on the loaded image or video."""
         if self.source_bgr is None or self.source_path is None or self._is_analyzing():
             return
-        config = self._active_profile.to_rescue_config()
+        self.compare_raw_button.setChecked(False)
+        key, strength = self._settings()
+        config = replace(self._active_profile.to_rescue_config(), flood_filter=key, filter_strength=strength)
         if self.input_mode == "video":
             self._start_video_analysis(config)
             return
@@ -723,6 +771,7 @@ class AquaRescueWindow(QMainWindow):
     def _on_image_analysis_ready(self, output: RescueOutput) -> None:
         if self._active_task_revision != self._input_revision:
             return
+        self._result_filter = self._settings()
         self._analysis = output.analysis
         self._last_latency_ms = output.analysis.processing_time_ms
         self._targets = build_triage_targets(output.analysis.candidates)
@@ -747,6 +796,7 @@ class AquaRescueWindow(QMainWindow):
         self._stop_playback_worker()
         self._close_seek_reader()
         self._active_task_revision = self._input_revision
+        self._result_filter = self._settings()
         self._video_targets_by_frame = {}
         self._video_frame_timestamps = {}
         self._live_timeline_markers = {}
@@ -1120,6 +1170,8 @@ class AquaRescueWindow(QMainWindow):
     def export_annotated_frame(self) -> None:
         if self.source_rgb is None or self.source_path is None:
             return
+        if self._result_filter is not None and self._settings() != self._result_filter:
+            return
         suffix = (
             f"_frame{self.current_frame_index + 1:04d}_annotated.png"
             if self.input_mode == "video"
@@ -1147,7 +1199,7 @@ class AquaRescueWindow(QMainWindow):
             self._on_error(str(exc))
 
     def export_sar_csv(self) -> None:
-        if self.source_path is None or not self._has_exportable_targets():
+        if self._settings() != self._result_filter or self.source_path is None or not self._has_exportable_targets():
             return
         selected = choose_save_path(
             self,
@@ -1181,7 +1233,7 @@ class AquaRescueWindow(QMainWindow):
                 path,
                 source_path=self.source_path,
                 targets=export_targets,
-                profile_label=self._active_profile.label,
+                profile_label="V2 / " + self._filter_label(),
                 model_sha256=digest,
                 overwrite=overwrite,
             )

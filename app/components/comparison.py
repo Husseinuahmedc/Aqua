@@ -37,10 +37,10 @@ def overlap(a, b):
     return area / max(1, w*h+s*t-area)
 
 
-def match(results):
+def match(results, order=("V2", "Original", "V1", "Cloud")):
     """Use V2 as the first anchor, then retain unmatched detections as new rows."""
     rows = []
-    for name in ("V2", "Original", "V1", "Cloud"):
+    for name in order:
         boxes = results.get(name, ())
         pairs = [(overlap(next(iter(row.values())).bbox, box.bbox), i, j)
                  for i, row in enumerate(rows) for j, box in enumerate(boxes)]
@@ -73,7 +73,7 @@ class ComparisonWorker(QThread):
 
 
 class ComparisonDialog(QDialog):
-    def __init__(self, rgb, source, parent):
+    def __init__(self, rgb, source, parent, correction="Natural"):
         super().__init__(parent)
         self.setWindowTitle("AquaRescue   /   Compare models")
         self.resize(1240, 725)
@@ -87,7 +87,7 @@ class ComparisonDialog(QDialog):
         title = QLabel("Compare models")
         title.setStyleSheet("font:600 23px 'Segoe UI'")
         layout.addWidget(title)
-        caption = QLabel(f"{source[:65]}     •     Same frame     /     960 px     /     25% cutoff     /     No filters")
+        caption = QLabel(f"{source[:65]}     •     Same frame     /     960 px     /     25% cutoff     /     {correction}")
         caption.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(caption)
         strip = QHBoxLayout()

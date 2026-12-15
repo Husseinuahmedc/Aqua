@@ -1,4 +1,4 @@
-"""AquaRescue 2.2 desktop application entry point."""
+"""AquaRescue 2.3 desktop application entry point."""
 
 import ctypes
 import logging
@@ -43,7 +43,7 @@ def _set_windows_app_id() -> None:
 
 
 def main() -> int:
-    """Create and run the AquaRescue 2.2 AquaRescue workstation."""
+    """Create and run the AquaRescue 2.3 AquaRescue workstation."""
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     os.environ.setdefault("YOLO_OFFLINE", "true")
     _configure_frozen_stdio_and_logging()
@@ -70,7 +70,7 @@ def main() -> int:
         if isinstance(existing_app, QApplication)
         else QApplication(sys.argv)
     )
-    application.setApplicationName("AquaRescue 2.2")
+    application.setApplicationName("AquaRescue 2.3")
     application.setOrganizationName("AquaRescue")
     application.setWindowIcon(create_sar_app_icon())
     application.setFont(QFont("Segoe UI", 10))
@@ -96,6 +96,7 @@ def main() -> int:
             if "--sample" in sys.argv:
                 import cv2
                 sample = cv2.cvtColor(cv2.imread(sys.argv[sys.argv.index("--sample")+1]), cv2.COLOR_BGR2RGB)
+            from app.components.filter_impact import FilterDialog
             for key in FILTERS:
                 enhance(sample, key)
             logging.info("Running V2")

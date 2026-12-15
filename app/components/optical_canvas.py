@@ -70,6 +70,7 @@ class OpticalCanvasWidget(QWidget):
 
         self._targets: tuple[TriageTarget, ...] = ()
         self._selected_id: str | None = None
+        self.hide_stale = False
         self._compare_raw = False
         self.filter_key = "none"
         self.strength = 75
@@ -276,7 +277,7 @@ class OpticalCanvasWidget(QWidget):
                 self.update()
             return
 
-        if not self._compare_raw and self._hit_at(pos) is not None:
+        if not self.hide_stale and not self._compare_raw and self._hit_at(pos) is not None:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         elif self._raw_pixmap is not None:
             self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -288,7 +289,7 @@ class OpticalCanvasWidget(QWidget):
             was_click = not self._drag_moved
             self._dragging = False
             self._drag_moved = False
-            if was_click and not self._compare_raw:
+            if was_click and not self.hide_stale and not self._compare_raw:
                 hit_id = self._hit_at(event.position())
                 if hit_id is not None:
                     self._selected_id = hit_id
@@ -359,7 +360,7 @@ class OpticalCanvasWidget(QWidget):
         painter.drawRect(img_rect)
 
         self._hit_boxes = []
-        if not self._compare_raw and self._targets:
+        if not self.hide_stale and not self._compare_raw and self._targets:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             self._draw_tactical_reticles(painter, img_rect, scale)
 

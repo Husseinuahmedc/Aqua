@@ -178,6 +178,9 @@ def detect_people_rgb(image_rgb, *, image_id, frame_index, config):
     All people remain unconfirmed. A confidence band only prioritizes review.
     The cached model and its predictor are protected across Qt worker threads.
     """
+    if config.flood_filter != "none" and config.filter_strength:
+        from core.preprocessing.flood import enhance
+        image_rgb = enhance(image_rgb, config.flood_filter, config.filter_strength)
     image = _prepare_bgr(image_rgb, config.yolo_preprocessing)
     height, width = image.shape[:2]
     model_path = str(Path(config.yolo_model_path or resource_path("models/yolo11n.pt")).resolve())

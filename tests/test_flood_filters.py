@@ -31,3 +31,21 @@ def test_noise_filter_retains_large_edge():
     out = enhance(np.repeat(image[:, :, None], 3, axis=2), "noise")
     assert out[:, :75].std() < image[:, :75].std()
     assert out[:, 80].mean() - out[:, 79].mean() > 100
+
+def test_yolo_receives_corrected_pixels(monkeypatch):
+    from types import SimpleNamespace
+    from core.rescue import yolo_detector as detector
+    from core.rescue.pipeline import RescueConfig
+    captured = []
+    class Fake:
+        def predict(self, source, **kwargs):
+            captured.append(source.copy())
+            return [SimpleNamespace(boxes=None)]
+    monkeypatch.setattr(detector, "_load_model", lambda _: Fake())
+    monkeypatch.setattr(detector, "_select_inference_device", lambda: "cpu")
+    frame = np.full((100, 100, 3), (25, 42, 50), dtype=np.uint8)
+    for strength in (0, 35, 75):
+        config = RescueConfig(backend="yolo", flood_filter="shadow", filter_strength=strength)
+        detector.detect_people_rgb(frame, image_id="sample", frame_index=0, config=config)
+        assert np.array_equal(captured[-1], enhance(frame, "shadow", strength)[:, :, ::-1])
+    assert captured[0].mean() < captured[1].mean() < captured[2].mean()

@@ -178,6 +178,12 @@ def test_image_triage_loupe_confirm_dismiss_and_exports(
         window.compare_raw_button.click()
         assert window.canvas.display_rgb() is window.source_rgb
         window.compare_raw_button.click()
+        assert window.canvas.hide_stale
+        assert window.sidebar.isHidden()
+        assert window.impact_button.isEnabled()
+        window.presets["none"].click()
+        assert not window.canvas.hide_stale
+        assert not window.impact_button.isEnabled()
         window.canvas.set_zoom_100()
         assert window.zoom_pct_button.text() == "100%"
         window.canvas.zoom_in()
