@@ -76,7 +76,7 @@ class AquaRescueWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("AquaRescue 2.1")
+        self.setWindowTitle("AquaRescue 2.2")
         self.setWindowIcon(create_sar_app_icon())
         self.setMinimumSize(1100, 660)
         self.resize(1280, 760)
@@ -247,6 +247,9 @@ class AquaRescueWindow(QMainWindow):
         self.cancel_button.clicked.connect(self.cancel_analysis)
 
         center_wrap.addWidget(self.open_image_button)
+        self.compare_models = QPushButton("Compare models")
+        self.compare_models.clicked.connect(self._compare_models)
+        center_wrap.addWidget(self.compare_models)
         center_wrap.addWidget(self.analyze_button)
         center_wrap.addWidget(self.cancel_button)
 
@@ -261,7 +264,7 @@ class AquaRescueWindow(QMainWindow):
 
         self.telemetry_dot = QFrame()
         self.telemetry_dot.setFixedSize(8, 8)
-        self.telemetry_label = QLabel("Weights verified")
+        self.telemetry_label = QLabel("V2 · Verified")
         self.telemetry_label.setStyleSheet(
             f"font-family: {MONO_FONT_FAMILY}; font-size: 11px; font-weight: 600; "
             f"color: {COLORS['text_primary']};"
@@ -451,7 +454,7 @@ class AquaRescueWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _refresh_telemetry_pill(self) -> None:
-        latency_str = f"{self._last_latency_ms:.0f} ms" if self._last_latency_ms is not None else "Weights verified"
+        latency_str = f"V2 · {self._last_latency_ms:.0f} ms" if self._last_latency_ms is not None else "V2 · Verified"
         self.telemetry_label.setText(latency_str if self._model_integrity.verified else "Model Error")
 
         report = self._model_integrity
@@ -510,6 +513,8 @@ class AquaRescueWindow(QMainWindow):
             widget.setVisible(is_video)
         self.compare_raw_button.setEnabled(has_media)
         self.filters.setVisible(has_media)
+        self.compare_models.setVisible(has_media)
+        self.compare_models.setEnabled(not busy)
         self.zoom_out_button.setEnabled(has_media)
         self.zoom_pct_button.setEnabled(has_media)
         self.zoom_in_button.setEnabled(has_media)
@@ -682,6 +687,19 @@ class AquaRescueWindow(QMainWindow):
             worker.deleteLater()
         self.progress_label.setVisible(False)
         self._sync_controls()
+
+    def _compare_models(self):
+        if self.source_rgb is None or self._is_analyzing():
+            return
+        from app.components.comparison import ComparisonDialog
+        if self._playing:
+            self.toggle_playback()
+        source = self.source_path.name
+        if self.input_mode == "video":
+            source = f"Frame {self.current_frame_index+1}   /   {source}"
+        dialog = ComparisonDialog(self.source_rgb, source, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def run_analysis(self) -> None:
         """Execute calibrated YOLO11n inference on the loaded image or video."""

@@ -1,4 +1,4 @@
-"""AquaRescue 2.1 desktop application entry point."""
+"""AquaRescue 2.2 desktop application entry point."""
 
 import ctypes
 import logging
@@ -43,7 +43,7 @@ def _set_windows_app_id() -> None:
 
 
 def main() -> int:
-    """Create and run the AquaRescue 2.1 AquaRescue workstation."""
+    """Create and run the AquaRescue 2.2 AquaRescue workstation."""
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     os.environ.setdefault("YOLO_OFFLINE", "true")
     _configure_frozen_stdio_and_logging()
@@ -70,7 +70,7 @@ def main() -> int:
         if isinstance(existing_app, QApplication)
         else QApplication(sys.argv)
     )
-    application.setApplicationName("AquaRescue 2.1")
+    application.setApplicationName("AquaRescue 2.2")
     application.setOrganizationName("AquaRescue")
     application.setWindowIcon(create_sar_app_icon())
     application.setFont(QFont("Segoe UI", 10))
@@ -98,6 +98,10 @@ def main() -> int:
                 enhance(sample, key)
             detections = detect_people_rgb(sample, image_id="check", frame_index=0,
                                             config=STANDARD_FLOOD_PROFILE.to_rescue_config())
+            from app.components.comparison import MODELS, predict
+            for name in MODELS:
+                boxes = predict(sample, name)
+                logging.info("Tested %s with %d detections", name, len(boxes))
             logging.info("Self-test passed. Native NMS and inference completed with %d candidates", len(detections))
             if "--sample" in sys.argv and not detections:
                 return 3

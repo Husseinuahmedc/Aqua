@@ -14,6 +14,9 @@ datas = [
     (str(PROJECT_ROOT / "models" / "yolo11n.pt"), "models"),
     (str(PROJECT_ROOT / "models" / "yolo11n.sha256"), "models"),
 ]
+for name in ("baseline", "best_v1_initial", "best_v3_cloud"):
+    for suffix in (".pt", ".sha256"):
+        datas.append((str(PROJECT_ROOT / "models" / (name + suffix)), "models"))
 datas += collect_data_files("ultralytics")
 
 hiddenimports = [

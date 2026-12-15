@@ -1,16 +1,29 @@
-# AquaRescue 2.1
+# AquaRescue 2.2
 
 A Windows desktop application for reviewing people in aerial flood imagery and video. Detection runs locally with a fine-tuned YOLO11n model. Operators review every candidate before relying on the results. Empty frames can still contain people.
 
 ## Windows
 
-Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **AquaRescue 2.1 for Windows** and download **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
+Open [Releases](https://github.com/Husseinuahmedc/Aqua/releases) and choose **AquaRescue 2.2 for Windows** and download **AquaRescue-Windows.zip**. Choose **Extract All**, open the extracted AquaRescue folder and double-click **AquaRescue.exe**. Keep `_internal` beside the executable. To launch from the desktop, create a shortcut. GitHub’s source archive requires Python.
 
 1. Select **Open image or video**, or drop a file into the window.
 2. Select **Analyze**. One full-frame configuration handles both images and video at 960 px and a 0.25 confidence cutoff.
 3. Inspect each proposed person with the 4× original crop. **Show Original** temporarily hides both boxes and filters.
 4. Choose **Confirm** or **Remove**. Green denotes a score of at least 50%. Only human review confirms a detection.
 5. Use **Save Image** or **Save Report (CSV)**. The report retains pending and confirmed candidates. A person can appear in multiple video frames.
+
+## Live comparison
+
+Choose **Compare models** after opening a photo or pausing a video. The comparison takes a copy of the current frame and runs all four checkpoints. Switch the overlay with the buttons above the image. Select a row to highlight a region. The main Analyze button always uses V2.
+
+| Button | Model file | Purpose |
+| --- | --- | --- |
+| Original | baseline.pt | Pretrained YOLO11n |
+| V1 | best_v1_initial.pt | Local flood training |
+| V2 | yolo11n.pt | Active local mixed model, identical to best_v2.pt |
+| V3 Cloud | best_v3_cloud.pt | Cloud experiment |
+
+All four use original pixels, 960 px input, class 0 and the same 25% cutoff. Rows start from V2 boxes. Remaining boxes join by greedy one-to-one IoU matching at 0.50 or form new rows. Overlap is an approximation, especially in crowds. A dash means no match, not zero confidence. Confidence alone cannot establish accuracy. Use the held-out evaluation for conclusions.
 
 ## Flood scene filters
 
